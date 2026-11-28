@@ -4,7 +4,9 @@ import {
   ApiError,
   checkSubscription,
   fetchMyApplications,
+  getApplicationsLoadErrorMessage,
   getUserFacingApiError,
+  requiresNewIdempotencyKey,
   submitPublishRequest,
   withdrawApplication,
 } from "../src/api.ts";
@@ -509,4 +511,272 @@ test("requestTelegramWriteAccess returns false when rejected", async () => {
   };
   const result = await requestTelegramWriteAccess(mockWebApp);
   assert.equal(result, false);
+});
+
+function jsonResponse(
+  status: number,
+  body: unknown,
+  extraHeaders: Record<string, string> = {},
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", ...extraHeaders },
+  });
+}
+
+async function withMockedFetch(
+  handler: (url: any, init: any) => Promise<Response>,
+  run: () => Promise<void>,
+): Promise<void> {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = handler as typeof fetch;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+test("requiresNewIdempotencyKey is true only for outcomes the backend stored under the key", () => {
+  assert.equal(
+    requiresNewIdempotencyKey(new ApiError("idempotency_conflict", "IDEMPOTENCY_CONFLICT", 409)),
+    true,
+  );
+  assert.equal(
+    requiresNewIdempotencyKey(new ApiError("processing_failed", "PROCESSING_FAILED", 500)),
+    true,
+  );
+  // A gateway failure carries no backend code: the request may still run or have succeeded.
+  assert.equal(requiresNewIdempotencyKey(new ApiError("processing_failed", undefined, 502)), false);
+  assert.equal(requiresNewIdempotencyKey(new ApiError("timeout")), false);
+  assert.equal(requiresNewIdempotencyKey(new ApiError("network_error")), false);
+  assert.equal(requiresNewIdempotencyKey(new ApiError("rate_limited", "RATE_LIMITED", 429)), false);
+  assert.equal(requiresNewIdempotencyKey(new Error("unrelated")), false);
+});
+
+test("submitPublishRequest: a backend 500 needs a new key, a bare gateway 502 does not", async () => {
+  const request = {
+    init_data: "valid_init_data",
+    direction_hint: "demand" as const,
+    text: "Ищу квартиру в Батуми до 800$",
+    start_param: "publish",
+  };
+
+  await withMockedFetch(
+    async () => jsonResponse(500, { success: false, status: "failed", code: "PROCESSING_FAILED" }),
+    async () => {
+      await assert.rejects(submitPublishRequest(request, "k-500"), (err: any) => {
+        assert.equal(err.kind, "processing_failed");
+        assert.equal(requiresNewIdempotencyKey(err), true);
+        return true;
+      });
+    },
+  );
+
+  await withMockedFetch(
+    async () => new Response("Bad gateway", { status: 502 }),
+    async () => {
+      await assert.rejects(submitPublishRequest(request, "k-502"), (err: any) => {
+        assert.equal(err.kind, "processing_failed");
+        assert.equal(requiresNewIdempotencyKey(err), false);
+        return true;
+      });
+    },
+  );
+});
+
+test("fetchMyApplications reports why loading failed", async () => {
+  const cases: Array<{ name: string; handler: () => Promise<Response>; expected: string }> = [
+    {
+      name: "expired session",
+      handler: async () =>
+        jsonResponse(401, { success: false, status: "failed", code: "EXPIRED_INIT_DATA" }),
+      expected: "expired_session",
+    },
+    {
+      name: "invalid session",
+      handler: async () =>
+        jsonResponse(401, { success: false, status: "failed", code: "INVALID_INIT_DATA" }),
+      expected: "invalid_session",
+    },
+    {
+      name: "rate limit",
+      handler: async () =>
+        jsonResponse(429, { success: false, status: "failed", code: "RATE_LIMITED" }),
+      expected: "rate_limited",
+    },
+    {
+      name: "gateway failure",
+      handler: async () => new Response("Bad gateway", { status: 502 }),
+      expected: "processing_failed",
+    },
+    {
+      name: "network failure",
+      handler: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      expected: "network_error",
+    },
+    {
+      name: "timeout",
+      handler: async () => {
+        throw new DOMException("The operation was aborted.", "AbortError");
+      },
+      expected: "timeout",
+    },
+    {
+      name: "garbled 200 body",
+      handler: async () => new Response("not json", { status: 200 }),
+      expected: "invalid_response",
+    },
+  ];
+
+  for (const testCase of cases) {
+    await withMockedFetch(testCase.handler, async () => {
+      const res = await fetchMyApplications("valid_init_data");
+      assert.equal(res.success, false, testCase.name);
+      assert.deepEqual(res.applications, [], testCase.name);
+      assert.equal(res.error, testCase.expected, testCase.name);
+    });
+  }
+});
+
+test("withdrawApplication rejects with a specific error kind", async () => {
+  const cases: Array<{ name: string; handler: () => Promise<Response>; expected: string }> = [
+    {
+      name: "expired session",
+      handler: async () =>
+        jsonResponse(401, { success: false, status: "failed", code: "EXPIRED_INIT_DATA" }),
+      expected: "expired_session",
+    },
+    {
+      name: "rate limit",
+      handler: async () =>
+        jsonResponse(429, { success: false, status: "failed", code: "RATE_LIMITED" }),
+      expected: "rate_limited",
+    },
+    {
+      name: "not the owner",
+      handler: async () => jsonResponse(403, { success: false, code: "UNAUTHORIZED" }),
+      expected: "not_found",
+    },
+    {
+      name: "unknown application",
+      handler: async () => jsonResponse(404, { success: false, code: "NOT_FOUND" }),
+      expected: "not_found",
+    },
+    {
+      name: "server error",
+      handler: async () =>
+        jsonResponse(500, { success: false, status: "failed", code: "PROCESSING_FAILED" }),
+      expected: "processing_failed",
+    },
+    {
+      name: "network failure",
+      handler: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      expected: "network_error",
+    },
+  ];
+
+  for (const testCase of cases) {
+    await withMockedFetch(testCase.handler, async () => {
+      await assert.rejects(withdrawApplication("valid_init_data", "sub-1"), (err: any) => {
+        assert.ok(err instanceof ApiError, testCase.name);
+        assert.equal(err.kind, testCase.expected, testCase.name);
+        return true;
+      });
+    });
+  }
+});
+
+test("getApplicationsLoadErrorMessage picks a message by cause", () => {
+  assert.match(getApplicationsLoadErrorMessage("rate_limited"), /Слишком много попыток/);
+  assert.match(getApplicationsLoadErrorMessage("expired_session"), /Сессия Telegram устарела/);
+  assert.match(getApplicationsLoadErrorMessage("invalid_session"), /Ошибка авторизации Telegram/);
+  assert.match(getApplicationsLoadErrorMessage("network_error"), /Не удалось связаться с сервером/);
+  assert.match(getApplicationsLoadErrorMessage("timeout"), /Сервер отвечает слишком долго/);
+  assert.match(getApplicationsLoadErrorMessage("processing_failed"), /Не удалось получить список заявок/);
+  assert.match(getApplicationsLoadErrorMessage(undefined), /Не удалось получить список заявок/);
+  assert.match(getUserFacingApiError(new ApiError("not_found")), /Заявка не найдена/);
+  assert.match(getUserFacingApiError(new ApiError("processing_failed")), /ещё раз немного позже/);
+});
+
+test("a 429 carries Retry-After into the error and into the message", async () => {
+  const limited = () =>
+    jsonResponse(
+      429,
+      { success: false, status: "failed", code: "RATE_LIMITED" },
+      { "Retry-After": "7" },
+    );
+
+  await withMockedFetch(
+    async () => limited(),
+    async () => {
+      await assert.rejects(
+        submitPublishRequest(
+          {
+            init_data: "valid_init_data",
+            direction_hint: "demand",
+            text: "Ищу квартиру в Батуми до 800$",
+            start_param: "publish",
+          },
+          "k-429",
+        ),
+        (err: any) => {
+          assert.equal(err.kind, "rate_limited");
+          assert.equal(err.retryAfterSeconds, 7);
+          assert.match(getUserFacingApiError(err), /Повторите через 7 с\./);
+          return true;
+        },
+      );
+
+      await assert.rejects(withdrawApplication("valid_init_data", "sub-1"), (err: any) => {
+        assert.equal(err.kind, "rate_limited");
+        assert.equal(err.retryAfterSeconds, 7);
+        assert.match(getUserFacingApiError(err), /Повторите через 7 с\./);
+        return true;
+      });
+
+      const res = await fetchMyApplications("valid_init_data");
+      assert.equal(res.error, "rate_limited");
+      assert.equal(res.retryAfterSeconds, 7);
+      assert.match(
+        getApplicationsLoadErrorMessage(res.error, res.retryAfterSeconds),
+        /Повторите через 7 с\./,
+      );
+    },
+  );
+});
+
+test("Retry-After is shown in minutes for long waits and ignored when unusable", async () => {
+  const cases: Array<{ header: string | null; seconds: number | undefined; text: RegExp }> = [
+    { header: "60", seconds: 60, text: /Повторите через 1 мин\./ },
+    { header: "90", seconds: 90, text: /Повторите через 2 мин\./ },
+    { header: "999999", seconds: 3600, text: /Повторите через 60 мин\./ },
+    { header: "0", seconds: undefined, text: /Подождите немного/ },
+    { header: "abc", seconds: undefined, text: /Подождите немного/ },
+    { header: "Wed, 21 Oct 2026 07:28:00 GMT", seconds: undefined, text: /Подождите немного/ },
+    // Header not exposed by the backend (older deploy): the generic text is used.
+    { header: null, seconds: undefined, text: /Подождите немного/ },
+  ];
+
+  for (const testCase of cases) {
+    const headers: Record<string, string> =
+      testCase.header === null ? {} : { "Retry-After": testCase.header };
+    await withMockedFetch(
+      async () =>
+        jsonResponse(429, { success: false, status: "failed", code: "RATE_LIMITED" }, headers),
+      async () => {
+        const res = await fetchMyApplications("valid_init_data");
+        assert.equal(res.retryAfterSeconds, testCase.seconds, String(testCase.header));
+        assert.match(
+          getApplicationsLoadErrorMessage(res.error, res.retryAfterSeconds),
+          testCase.text,
+          String(testCase.header),
+        );
+      },
+    );
+  }
 });

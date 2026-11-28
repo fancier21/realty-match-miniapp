@@ -43,7 +43,7 @@
   --context-badge-bg: rgba(255, 255, 255, 0.85);
   --context-badge-border: var(--app-card-border);
   --context-badge-text: var(--app-muted);
-  --textarea-placeholder: rgba(0, 0, 0, 0.58);
+  --textarea-placeholder: rgba(0, 0, 0, 0.3);
   --textarea-divider: rgba(0, 0, 0, 0.06);
   --privacy-icon-color: var(--app-muted);
   --success-circle-bg: #ffffff;
@@ -155,7 +155,7 @@
   --context-badge-bg: rgba(24, 27, 37, 0.85);
   --context-badge-border: rgba(249, 115, 22, 0.2);
   --context-badge-text: #CBD5E1;
-  --textarea-placeholder: rgba(248, 250, 252, 0.52);
+  --textarea-placeholder: rgba(248, 250, 252, 0.3);
   --textarea-divider: rgba(255, 255, 255, 0.08);
   --privacy-icon-color: #38BDF8;
   --success-circle-bg: rgba(24, 27, 37, 0.9);
@@ -187,7 +187,7 @@
    is the only source of truth (every component-level dark rule keys off it).
    KEEP THESE DECLARATIONS IN SYNC with :root[data-theme="dark"] above. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme]) {
     --app-bg: #0F131C;
     --app-surface: #181B25;
     --app-text: #F8FAFC;
@@ -796,6 +796,7 @@ h1[tabindex="-1"]:focus {
 
 .smart-textarea-card textarea::placeholder {
   color: var(--textarea-placeholder);
+  opacity: 1;
   white-space: pre-line;
   font-family: var(--font-sans);
   font-style: normal;

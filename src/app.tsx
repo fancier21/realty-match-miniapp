@@ -33,7 +33,9 @@ import {
   ApiError,
   checkSubscription,
   fetchMyApplications,
+  getApplicationsLoadErrorMessage,
   getUserFacingApiError,
+  requiresNewIdempotencyKey,
   submitPublishRequest,
   withdrawApplication,
   type ApiErrorKind,
@@ -92,6 +94,17 @@ const WITHDRAW_FALLBACK_ERROR = "Не удалось отписаться от �
 const WITHDRAW_ERROR_KINDS_WITH_OWN_MESSAGE: ReadonlySet<ApiErrorKind> = new Set<ApiErrorKind>([
   "timeout",
   "network_error",
+  "rate_limited",
+  "expired_session",
+  "invalid_session",
+  "not_found",
+]);
+
+// The session itself is the problem: retrying cannot help, the app has to be reopened.
+const SESSION_ERROR_KINDS: ReadonlySet<ApiErrorKind> = new Set<ApiErrorKind>([
+  "expired_session",
+  "invalid_session",
+  "invalid_start_param",
 ]);
 
 function getWithdrawErrorMessage(error: unknown): string {
@@ -182,7 +195,7 @@ function formatDate(dateString: string): string {
 
 type ApplicationsState =
   | { status: "loading" }
-  | { status: "error" }
+  | { status: "error"; kind?: ApiErrorKind; retryAfterSeconds?: number }
   | { status: "ready"; items: ApplicationSummary[] };
 
 // Stable reference so memoized selectors don't recompute while there is no data.
@@ -362,7 +375,7 @@ function App({ webApp: initialWebApp }: AppProps) {
         setAppsState(
           res.success
             ? { status: "ready", items: res.applications ?? [] }
-            : { status: "error" },
+            : { status: "error", kind: res.error, retryAfterSeconds: res.retryAfterSeconds },
         );
       })
       .catch(() => {
@@ -749,9 +762,9 @@ function App({ webApp: initialWebApp }: AppProps) {
 
       setSubscriptionRequired(false);
       setError(getUserFacingApiError(requestError));
-      setRetryNeedsNewIdempotencyKey(
-        requestError instanceof ApiError && requestError.kind === "idempotency_conflict",
-      );
+      // A final failure is remembered by the backend under this key and would simply be
+      // replayed; see requiresNewIdempotencyKey.
+      setRetryNeedsNewIdempotencyKey(requiresNewIdempotencyKey(requestError));
       setScreen("error");
     } finally {
       submitInFlightRef.current = false;
@@ -1038,11 +1051,17 @@ function App({ webApp: initialWebApp }: AppProps) {
                 </div>
                 <h2 className="empty-applications-title">Не удалось загрузить заявки</h2>
                 <p className="empty-applications-text">
-                  Проверьте соединение и попробуйте ещё раз.
+                  {getApplicationsLoadErrorMessage(appsState.kind, appsState.retryAfterSeconds)}
                 </p>
-                <button type="button" className="pill-cta-btn" onClick={reloadApplications}>
-                  Повторить <ArrowRight className="app-icon app-icon--sm btn-arrow" />
-                </button>
+                {appsState.kind && SESSION_ERROR_KINDS.has(appsState.kind) && activeWebApp?.close ? (
+                  <button type="button" className="pill-cta-btn" onClick={closeApp}>
+                    Закрыть <ArrowRight className="app-icon app-icon--sm btn-arrow" />
+                  </button>
+                ) : (
+                  <button type="button" className="pill-cta-btn" onClick={reloadApplications}>
+                    Повторить <ArrowRight className="app-icon app-icon--sm btn-arrow" />
+                  </button>
+                )}
               </div>
             ) : displayedApps.length > 0 ? (
               <div className="applications-list" role="list">
@@ -1270,8 +1289,8 @@ function App({ webApp: initialWebApp }: AppProps) {
                 onBlur={handleTextareaBlur}
                 placeholder={
                   direction === "demand"
-                    ? "Например:\nИщу квартиру 1+1 в Батуми, 50–60 м², не выше 3-го этажа, до $500 в месяц."
-                    : "Например:\nСдаю квартиру 1+1 в Батуми, 60 м², на 12 этаже, $700 в месяц, светлая, с балконом."
+                    ? "Например:\nСниму квартиру 1+1 в Батуми, 50–60 м², не выше 3-го этажа. Рассматриваю долгосрочную аренду до $500 в месяц или посуточную до $50 в сутки."
+                    : "Например:\nСдаю квартиру 1+1 в Батуми, 60 м², на 12 этаже, светлая, с балконом. Долгосрочно — $700 в месяц, посуточно — $50 в сутки."
                 }
                 rows={5}
                 aria-required="true"

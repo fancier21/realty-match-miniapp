@@ -36,6 +36,7 @@ export type ApiErrorKind =
   | "invalid_session"
   | "invalid_start_param"
   | "request_too_large"
+  | "not_found"
   | "processing_failed"
   | "request_failed"
   | "invalid_response";
@@ -45,12 +46,15 @@ export class ApiError extends Error {
   readonly code?: string;
   readonly statusCode?: number;
   readonly channelUrl?: string;
+  /** From the Retry-After header of a 429, in seconds. */
+  readonly retryAfterSeconds?: number;
 
   constructor(
     kind: ApiErrorKind,
     code?: string,
     statusCode?: number,
     channelUrl?: string,
+    retryAfterSeconds?: number,
   ) {
     super(code ? `${kind}: ${code}` : kind);
     this.name = "ApiError";
@@ -58,11 +62,14 @@ export class ApiError extends Error {
     this.code = code;
     this.statusCode = statusCode;
     this.channelUrl = channelUrl;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
 const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 const REQUEST_TIMEOUT_MS = 20_000;
+// Longest wait worth showing; anything larger is more likely a misconfiguration than advice.
+const MAX_RETRY_AFTER_SECONDS = 3600;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -70,6 +77,86 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function endpointUrl(): string {
   return `${API_BASE_URL}/api/miniapp/publish`;
+}
+
+/**
+ * Retry-After of a 429 as whole seconds (the form the backend sends), or undefined when it is
+ * absent or not usable. The browser only exposes this header to the page if the backend lists
+ * it in Access-Control-Expose-Headers; otherwise it is absent here and the generic text is used.
+ */
+function parseRetryAfterSeconds(response: Response): number | undefined {
+  const raw = response.headers?.get("Retry-After")?.trim();
+  if (!raw || !/^\d+$/.test(raw)) {
+    return undefined;
+  }
+  const seconds = Number(raw);
+  return seconds >= 1 ? Math.min(seconds, MAX_RETRY_AFTER_SECONDS) : undefined;
+}
+
+function formatWait(seconds: number): string {
+  return seconds < 60 ? `${seconds} с` : `${Math.ceil(seconds / 60)} мин`;
+}
+
+async function readJsonRecord(response: Response): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = await response.json();
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    // Non-JSON response (e.g. proxy failure or gateway 502/504)
+    return null;
+  }
+}
+
+/**
+ * Maps a failed (non-2xx) response of an endpoint that acts on behalf of a Telegram user
+ * (my-applications, withdraw) to an ApiError. Without it every failure looked like a
+ * connection problem, although an expired session or a rate limit calls for another action.
+ */
+function classifyHttpFailure(response: Response, code: string | undefined): ApiError {
+  const status = response.status;
+  if (status === 429 || code === "RATE_LIMITED") {
+    return new ApiError("rate_limited", code, status, undefined, parseRetryAfterSeconds(response));
+  }
+  if (code === "EXPIRED_INIT_DATA") {
+    return new ApiError("expired_session", code, status);
+  }
+  if (code === "INVALID_INIT_DATA" || status === 401) {
+    return new ApiError("invalid_session", code, status);
+  }
+  if (code === "INVALID_START_PARAM") {
+    return new ApiError("invalid_start_param", code, status);
+  }
+  if (code === "TELEGRAM_SERVICE_UNAVAILABLE" || status === 503) {
+    return new ApiError("service_unavailable", code, status);
+  }
+  if (code === "NOT_FOUND" || code === "UNAUTHORIZED" || status === 404 || status === 403) {
+    return new ApiError("not_found", code, status);
+  }
+  if (code === "PROCESSING_FAILED" || status >= 500) {
+    return new ApiError("processing_failed", code, status);
+  }
+  return new ApiError("request_failed", code, status);
+}
+
+/**
+ * Whether "Повторить" must use a fresh Idempotency-Key.
+ *
+ * The backend stores the final outcome of a request under its key and answers a repeat with
+ * that same outcome, so repeating a failed processing would fail again without ever reaching
+ * the model. These errors are such final outcomes: the retry needs a new key.
+ *
+ * Timeouts, network errors and gateway failures (no backend error code) are the opposite: the
+ * first request may still be running or may have succeeded, and only the same key makes the
+ * backend answer with that result instead of publishing twice.
+ */
+export function requiresNewIdempotencyKey(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  return (
+    error.kind === "idempotency_conflict" ||
+    (error.kind === "processing_failed" && error.code === "PROCESSING_FAILED")
+  );
 }
 
 export async function submitPublishRequest(
@@ -107,7 +194,13 @@ export async function submitPublishRequest(
 
     // Specific HTTP Status Codes & Error Codes mapping
     if (response.status === 429 || code === "RATE_LIMITED") {
-      throw new ApiError("rate_limited", code, response.status);
+      throw new ApiError(
+        "rate_limited",
+        code,
+        response.status,
+        undefined,
+        parseRetryAfterSeconds(response),
+      );
     }
 
     if (response.status === 409 || code === "IDEMPOTENCY_CONFLICT") {
@@ -209,7 +302,9 @@ export function getUserFacingApiError(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.kind) {
       case "rate_limited":
-        return "Слишком много попыток. Подождите немного и попробуйте снова.";
+        return error.retryAfterSeconds
+          ? `Слишком много попыток. Повторите через ${formatWait(error.retryAfterSeconds)}.`
+          : "Слишком много попыток. Подождите немного и попробуйте снова.";
       case "subscription_required":
         return "Для публикации заявки необходимо подписаться на наш официальный канал.";
       case "service_unavailable":
@@ -246,14 +341,37 @@ export function getUserFacingApiError(error: unknown): string {
         return "Неверный сценарий запуска. Откройте приложение через кнопку «Подать заявку».";
       case "request_too_large":
         return "Размер запроса превышает допустимый предел.";
+      case "not_found":
+        return "Заявка не найдена. Обновите список заявок.";
       case "processing_failed":
-        return "Не удалось обработать заявку. Попробуйте изменить текст и отправить ещё раз.";
+        return "Не удалось обработать заявку. Попробуйте ещё раз немного позже. Если не получится, измените текст заявки.";
       default:
         return "Не удалось отправить заявку. Попробуйте ещё раз.";
     }
   }
 
   return "Не удалось отправить заявку. Попробуйте ещё раз.";
+}
+
+/** Why the list of applications could not be loaded, in words the user can act on. */
+export function getApplicationsLoadErrorMessage(
+  kind?: ApiErrorKind,
+  retryAfterSeconds?: number,
+): string {
+  switch (kind) {
+    case "rate_limited":
+    case "expired_session":
+    case "invalid_session":
+    case "invalid_start_param":
+    case "service_unavailable":
+    case "timeout":
+    case "network_error":
+      return getUserFacingApiError(
+        new ApiError(kind, undefined, undefined, undefined, retryAfterSeconds),
+      );
+    default:
+      return "Не удалось получить список заявок. Попробуйте ещё раз немного позже.";
+  }
 }
 
 export interface ApplicationMatch {
@@ -295,9 +413,16 @@ export interface ApplicationSummary {
   leads: ApplicationLead[];
 }
 
-export async function fetchMyApplications(
-  initData: string,
-): Promise<{ success: boolean; applications: ApplicationSummary[] }> {
+export interface MyApplicationsResult {
+  success: boolean;
+  applications: ApplicationSummary[];
+  /** Set when `success` is false: what went wrong, so the UI can say what to do about it. */
+  error?: ApiErrorKind;
+  /** For a rate limit: how long to wait, in seconds (from Retry-After). */
+  retryAfterSeconds?: number;
+}
+
+export async function fetchMyApplications(initData: string): Promise<MyApplicationsResult> {
   if (!initData || initData.trim().length === 0) {
     return { success: true, applications: [] };
   }
@@ -317,10 +442,23 @@ export async function fetchMyApplications(
     });
 
     if (!response.ok) {
-      return { success: false, applications: [] };
+      const failure = await readJsonRecord(response);
+      const code = typeof failure?.code === "string" ? failure.code : undefined;
+      const apiError = classifyHttpFailure(response, code);
+      return {
+        success: false,
+        applications: [],
+        error: apiError.kind,
+        retryAfterSeconds: apiError.retryAfterSeconds,
+      };
     }
 
-    const payload: unknown = await response.json();
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      return { success: false, applications: [], error: "invalid_response" };
+    }
     if (isRecord(payload) && Array.isArray(payload.applications)) {
       return {
         success: true,
@@ -329,8 +467,13 @@ export async function fetchMyApplications(
     }
 
     return { success: true, applications: [] };
-  } catch {
-    return { success: false, applications: [] };
+  } catch (error) {
+    return {
+      success: false,
+      applications: [],
+      error:
+        error instanceof DOMException && error.name === "AbortError" ? "timeout" : "network_error",
+    };
   } finally {
     clearTimeout(timeoutId);
   }
@@ -362,7 +505,9 @@ export async function withdrawApplication(
     );
 
     if (!response.ok) {
-      throw new ApiError("request_failed", undefined, response.status);
+      const failure = await readJsonRecord(response);
+      const code = typeof failure?.code === "string" ? failure.code : undefined;
+      throw classifyHttpFailure(response, code);
     }
 
     return { success: true };
