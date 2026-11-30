@@ -9,6 +9,7 @@ import {
   requiresNewIdempotencyKey,
   submitPublishRequest,
   withdrawApplication,
+  withdrawApplicationLead,
 } from "../src/api.ts";
 import {
   createIdempotencyKey,
@@ -689,6 +690,139 @@ test("withdrawApplication rejects with a specific error kind", async () => {
       });
     });
   }
+});
+
+test("withdrawApplicationLead posts to the endpoint of that one request with X-Init-Data", async () => {
+  let capturedUrl = "";
+  let capturedMethod = "";
+  let capturedHeaders: any = null;
+
+  await withMockedFetch(
+    async (url: any, init: any) => {
+      capturedUrl = String(url);
+      capturedMethod = init?.method;
+      capturedHeaders = init?.headers;
+      return jsonResponse(200, { success: true });
+    },
+    async () => {
+      const res = await withdrawApplicationLead("valid_init_data", "sub-123", "17");
+
+      assert.equal(res.success, true);
+      assert.match(capturedUrl, /\/api\/miniapp\/my-applications\/sub-123\/leads\/17\/withdraw$/);
+      assert.equal(capturedMethod, "POST");
+      assert.equal(capturedHeaders["X-Init-Data"], "valid_init_data");
+    },
+  );
+});
+
+test("withdrawApplicationLead puts nothing but the two ids into the path", async () => {
+  let capturedUrl = "";
+
+  await withMockedFetch(
+    async (url: any) => {
+      capturedUrl = String(url);
+      return jsonResponse(200, { success: true });
+    },
+    async () => {
+      await withdrawApplicationLead("valid_init_data", "sub/../1", "2/../3?x=1");
+
+      assert.match(
+        capturedUrl,
+        /\/api\/miniapp\/my-applications\/sub%2F\.\.%2F1\/leads\/2%2F\.\.%2F3%3Fx%3D1\/withdraw$/,
+      );
+    },
+  );
+});
+
+test("withdrawApplicationLead does not call the server without a session or for a demo application", async () => {
+  await withMockedFetch(
+    async () => {
+      throw new Error("the server must not be called");
+    },
+    async () => {
+      assert.deepEqual(await withdrawApplicationLead("", "sub-1", "1"), { success: true });
+      assert.deepEqual(await withdrawApplicationLead("   ", "sub-1", "1"), { success: true });
+      assert.deepEqual(await withdrawApplicationLead("valid_init_data", "demo-1", "1"), {
+        success: true,
+      });
+    },
+  );
+});
+
+test("withdrawApplicationLead rejects with a specific error kind", async () => {
+  const cases: Array<{ name: string; handler: () => Promise<Response>; expected: string }> = [
+    {
+      name: "expired session",
+      handler: async () =>
+        jsonResponse(401, { success: false, status: "failed", code: "EXPIRED_INIT_DATA" }),
+      expected: "expired_session",
+    },
+    {
+      name: "rate limit",
+      handler: async () =>
+        jsonResponse(429, { success: false, status: "failed", code: "RATE_LIMITED" }),
+      expected: "rate_limited",
+    },
+    {
+      name: "not the owner",
+      handler: async () => jsonResponse(403, { success: false, code: "UNAUTHORIZED" }),
+      expected: "not_found",
+    },
+    {
+      name: "unknown request",
+      handler: async () => jsonResponse(404, { success: false, code: "NOT_FOUND" }),
+      expected: "not_found",
+    },
+    {
+      name: "server error",
+      handler: async () =>
+        jsonResponse(500, { success: false, status: "failed", code: "PROCESSING_FAILED" }),
+      expected: "processing_failed",
+    },
+    {
+      name: "network failure",
+      handler: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      expected: "network_error",
+    },
+    {
+      name: "timeout",
+      handler: async () => {
+        throw new DOMException("The operation was aborted.", "AbortError");
+      },
+      expected: "timeout",
+    },
+  ];
+
+  for (const testCase of cases) {
+    await withMockedFetch(testCase.handler, async () => {
+      await assert.rejects(withdrawApplicationLead("valid_init_data", "sub-1", "1"), (err: any) => {
+        assert.ok(err instanceof ApiError, testCase.name);
+        assert.equal(err.kind, testCase.expected, testCase.name);
+        return true;
+      });
+    });
+  }
+});
+
+test("a 429 on withdrawing one request carries Retry-After into the message", async () => {
+  await withMockedFetch(
+    async () =>
+      jsonResponse(
+        429,
+        { success: false, status: "failed", code: "RATE_LIMITED" },
+        { "Retry-After": "12" },
+      ),
+    async () => {
+      await assert.rejects(withdrawApplicationLead("valid_init_data", "sub-1", "1"), (err: any) => {
+        assert.equal(err.kind, "rate_limited");
+        assert.equal(err.retryAfterSeconds, 12);
+        assert.match(getUserFacingApiError(err), /Повторите через 12 с\./);
+        return true;
+      });
+    },
+  );
 });
 
 test("getApplicationsLoadErrorMessage picks a message by cause", () => {

@@ -12,6 +12,7 @@ import {
   MapPin,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   User,
 } from "lucide-react";
@@ -38,10 +39,19 @@ import {
   requiresNewIdempotencyKey,
   submitPublishRequest,
   withdrawApplication,
+  withdrawApplicationLead,
   type ApiErrorKind,
   type ApplicationSummary,
   type DirectionHint,
 } from "./api";
+import { MatchesScreen } from "./MatchesScreen";
+import {
+  markApplicationWithdrawn,
+  markLeadWithdrawn,
+  summarizeMatches,
+  withdrawLeadConfirmMessage,
+  type CardMatch,
+} from "./matches";
 import { useKeyboardInset } from "./useKeyboardInset";
 import {
   createIdempotencyKey,
@@ -113,6 +123,19 @@ function getWithdrawErrorMessage(error: unknown): string {
     : WITHDRAW_FALLBACK_ERROR;
 }
 
+/** Asks in Telegram's own dialog (the browser's outside Telegram) and runs `onConfirm` on yes. */
+function confirmAction(webApp: TelegramWebApp | null, message: string, onConfirm: () => void) {
+  if (webApp?.showConfirm) {
+    webApp.showConfirm(message, (confirmed) => {
+      if (confirmed) {
+        onConfirm();
+      }
+    });
+  } else if (typeof window !== "undefined" && window.confirm(message)) {
+    onConfirm();
+  }
+}
+
 interface AppProps {
   webApp: TelegramWebApp | null;
 }
@@ -123,7 +146,8 @@ type Screen =
   | "submitting"
   | "success"
   | "error"
-  | "account";
+  | "account"
+  | "matches";
 
 const batumiCardSrc = `${import.meta.env.BASE_URL}batumi-eu-square.jpeg`;
 const batumiSkylineSrc = `${import.meta.env.BASE_URL}batumi-skyline.png`;
@@ -259,15 +283,18 @@ interface ApplicationCardProps {
   app: ApplicationSummary;
   isWithdrawing: boolean;
   onWithdraw: (submissionId: string) => void;
+  onOpenMatches: (submissionId: string) => void;
 }
 
 const ApplicationCard = memo(function ApplicationCard({
   app,
   isWithdrawing,
   onWithdraw,
+  onOpenMatches,
 }: ApplicationCardProps) {
   const dateStr = formatDate(app.created_at);
   const meta = STATUS_META[getEffectiveStatus(app)];
+  const { count: matchCount, latest: latestMatchTime } = summarizeMatches(app);
 
   return (
     <div role="listitem">
@@ -277,6 +304,31 @@ const ApplicationCard = memo(function ApplicationCard({
         </div>
 
         <p className="application-card-text">{app.text}</p>
+
+        {matchCount > 0 && (
+          <button
+            type="button"
+            className="card-matches-btn"
+            onClick={() => onOpenMatches(app.submission_id)}
+          >
+            <span className="card-matches-label">
+              <Sparkles className="app-icon app-icon--xs" aria-hidden="true" />
+              <span className="card-matches-text">
+                <span>
+                  Совпадения: {matchCount}
+                  <span className="visually-hidden"> по заявке от {dateStr}</span>
+                </span>
+                {latestMatchTime && (
+                  <span className="card-matches-latest">
+                    {" "}
+                    Последнее: {latestMatchTime}
+                  </span>
+                )}
+              </span>
+            </span>
+            <ArrowRight className="app-icon app-icon--xs" aria-hidden="true" />
+          </button>
+        )}
 
         <div className="application-card-footer">
           <div className="application-card-date">
@@ -320,7 +372,11 @@ function App({ webApp: initialWebApp }: AppProps) {
   const [appsReloadToken, setAppsReloadToken] = useState(0);
   const [activeTab, setActiveTab] = useState<AppsTab>("active");
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
+  // The request (lead) of an application whose withdrawal from a match card is in progress.
+  const [withdrawingLeadId, setWithdrawingLeadId] = useState<string | null>(null);
   const [accountError, setAccountError] = useState<string | null>(null);
+  // The application whose matches are open on the "matches" screen.
+  const [matchesSubmissionId, setMatchesSubmissionId] = useState<string | null>(null);
 
   // Inline subscription banner state (replaces modal popup)
   const [subscriptionRequired, setSubscriptionRequired] = useState(false);
@@ -420,14 +476,13 @@ function App({ webApp: initialWebApp }: AppProps) {
       setWithdrawingId(submissionId);
       try {
         await withdrawApplication(initData, submissionId);
+        // The whole application, with every request it holds, as the backend now lists it.
         setAppsState((prev) =>
           prev.status === "ready"
             ? {
                 status: "ready",
                 items: prev.items.map((item) =>
-                  item.submission_id === submissionId
-                    ? { ...item, status: "withdrawn" }
-                    : item,
+                  item.submission_id === submissionId ? markApplicationWithdrawn(item) : item,
                 ),
               }
             : prev,
@@ -441,18 +496,53 @@ function App({ webApp: initialWebApp }: AppProps) {
       }
     };
 
-    if (activeWebApp?.showConfirm) {
-      activeWebApp.showConfirm(confirmMsg, (confirmed) => {
-        if (confirmed) {
-          void doWithdraw();
-        }
-      });
-    } else {
-      if (typeof window !== "undefined" && window.confirm(confirmMsg)) {
-        void doWithdraw();
-      }
-    }
+    confirmAction(activeWebApp, confirmMsg, () => void doWithdraw());
   }, [activeWebApp, initData]);
+
+  // The "Снять заявку с поиска" of a match card ends one request of the application ("1+1" but not "1+2"),
+  // like the button under the bot's message; the other requests keep searching.
+  const handleWithdrawLead = useCallback(
+    (submissionId: string, match: CardMatch) => {
+      const doWithdraw = async () => {
+        setAccountError(null);
+        setWithdrawingLeadId(match.leadId);
+        try {
+          await withdrawApplicationLead(initData, submissionId, match.leadId);
+          setAppsState((prev) =>
+            prev.status === "ready"
+              ? {
+                  status: "ready",
+                  items: prev.items.map((item) =>
+                    item.submission_id === submissionId
+                      ? markLeadWithdrawn(item, match.leadId)
+                      : item,
+                  ),
+                }
+              : prev,
+          );
+        } catch (err) {
+          setAccountError(getWithdrawErrorMessage(err));
+        } finally {
+          setWithdrawingLeadId(null);
+        }
+      };
+
+      confirmAction(activeWebApp, withdrawLeadConfirmMessage(match.card), () => void doWithdraw());
+    },
+    [activeWebApp, initData],
+  );
+
+  const openMatches = useCallback((submissionId: string) => {
+    setAccountError(null);
+    setMatchesSubmissionId(submissionId);
+    setScreen("matches");
+  }, []);
+
+  // Links on the matches screen (a contact, the original post) are Telegram links.
+  const openLinkInTelegram = useCallback(
+    (url: string) => openTelegramLink(activeWebApp, url),
+    [activeWebApp],
+  );
 
   // Sync theme with Telegram WebApp and system preference.
   // Layout effect: data-theme must be set before the first paint of React content.
@@ -543,10 +633,14 @@ function App({ webApp: initialWebApp }: AppProps) {
       return;
     }
 
-    if (screen === "form" || screen === "account") {
+    if (screen === "form" || screen === "account" || screen === "matches") {
       backButton.show();
       const onBack = () => {
-        goBackToDirection();
+        if (screen === "matches") {
+          closeMatches();
+        } else {
+          goBackToDirection();
+        }
       };
       backButton.onClick(onBack);
       return () => {
@@ -630,6 +724,13 @@ function App({ webApp: initialWebApp }: AppProps) {
     setSubscriptionCheckFailed(false);
     setRetryNeedsNewIdempotencyKey(false);
     setScreen("direction");
+  }
+
+  // Back from the matches to the list of applications (which is still loaded).
+  function closeMatches() {
+    setAccountError(null);
+    setMatchesSubmissionId(null);
+    setScreen("account");
   }
 
   function editSubmission() {
@@ -929,6 +1030,26 @@ function App({ webApp: initialWebApp }: AppProps) {
   }
 
   // =========================================================
+  // Screen 6: Matches ("Совпадения") of one application
+  // =========================================================
+  if (screen === "matches") {
+    const matchesApp = applications.find((app) => app.submission_id === matchesSubmissionId);
+    return (
+      <MatchesScreen
+        app={matchesApp}
+        errorMessage={accountError}
+        canWithdraw={matchesApp ? STATUS_META[getEffectiveStatus(matchesApp)].canWithdraw : false}
+        withdrawingLeadId={withdrawingLeadId}
+        contentId={SCREEN_CONTENT_ID}
+        onBack={closeMatches}
+        onOpenLink={openLinkInTelegram}
+        onWithdrawLead={handleWithdrawLead}
+        onSkipToContent={skipToContent}
+      />
+    );
+  }
+
+  // =========================================================
   // Screen 5: Account ("Мой аккаунт")
   // =========================================================
   if (screen === "account") {
@@ -1071,6 +1192,7 @@ function App({ webApp: initialWebApp }: AppProps) {
                     app={app}
                     isWithdrawing={withdrawingId === app.submission_id}
                     onWithdraw={handleWithdraw}
+                    onOpenMatches={openMatches}
                   />
                 ))}
               </div>

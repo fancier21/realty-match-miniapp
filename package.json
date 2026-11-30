@@ -10,8 +10,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/api_and_telegram.test.ts",
+    "typecheck": "tsc -b",
+    "test": "node --experimental-strip-types --test tests/api_and_telegram.test.ts tests/matches.test.ts",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
   },

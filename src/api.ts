@@ -374,11 +374,34 @@ export function getApplicationsLoadErrorMessage(
   }
 }
 
+/**
+ * What the bot tells a person about a match, as plain text (nothing is escaped).
+ * `null` means the bot would not show that line either.
+ */
+export interface MatchCard {
+  /** The person's own request that the match was found for. */
+  your_request: string;
+  /** "Аренда" / "Продажа". */
+  operation: string;
+  property_type: string;
+  city: string;
+  rooms: string | null;
+  /** The other side's text, already cleaned of links and contacts; null when nothing is left. */
+  description: string | null;
+  match_reason: string | null;
+  unverified: string | null;
+  /** @username without the "@"; only for someone who agreed to be contacted directly. */
+  contact_username: string | null;
+  /** Link to the other side's original post (t.me); null when there is none. */
+  message_link: string | null;
+}
+
 export interface ApplicationMatch {
   match_id: string;
-  matched_text: string;
   created_at: string;
   delivery_status: string;
+  /** Missing in answers of a backend that does not build cards yet. */
+  card?: MatchCard;
 }
 
 export interface ApplicationLead {
@@ -479,9 +502,30 @@ export async function fetchMyApplications(initData: string): Promise<MyApplicati
   }
 }
 
+/** Withdraws a whole application: every request ("1+1", "1+2") it holds. */
 export async function withdrawApplication(
   initData: string,
   submissionId: string,
+): Promise<{ success: boolean }> {
+  return postWithdraw(initData, submissionId, "withdraw");
+}
+
+/**
+ * Withdraws one request (lead) of an application, like the button under a match in the bot.
+ * The other requests of the application keep searching.
+ */
+export async function withdrawApplicationLead(
+  initData: string,
+  submissionId: string,
+  leadId: string,
+): Promise<{ success: boolean }> {
+  return postWithdraw(initData, submissionId, `leads/${encodeURIComponent(leadId)}/withdraw`);
+}
+
+async function postWithdraw(
+  initData: string,
+  submissionId: string,
+  action: string,
 ): Promise<{ success: boolean }> {
   if (!initData || initData.trim().length === 0 || submissionId.startsWith("demo-")) {
     return { success: true };
@@ -492,7 +536,7 @@ export async function withdrawApplication(
 
   try {
     const response = await fetch(
-      `${API_BASE_URL}/api/miniapp/my-applications/${encodeURIComponent(submissionId)}/withdraw`,
+      `${API_BASE_URL}/api/miniapp/my-applications/${encodeURIComponent(submissionId)}/${action}`,
       {
         method: "POST",
         headers: {
