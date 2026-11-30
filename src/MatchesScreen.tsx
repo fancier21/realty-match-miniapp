@@ -15,6 +15,11 @@ interface MatchesScreenProps {
   withdrawingLeadId: string | null;
   /** Id of the content section: the target of the skip link and of the screen's focus. */
   contentId: string;
+  /**
+   * Draw an arrow back. Inside Telegram its own back button is in the header of the Mini App,
+   * and a second one would only double it; the page has its own where there is none.
+   */
+  showBackButton: boolean;
   onBack: () => void;
   onOpenLink: (url: string) => void;
   /** Withdraws the request one card belongs to; the others of the application keep searching. */
@@ -33,6 +38,7 @@ export function MatchesScreen({
   canWithdraw,
   withdrawingLeadId,
   contentId,
+  showBackButton,
   onBack,
   onOpenLink,
   onWithdrawLead,
@@ -59,14 +65,16 @@ export function MatchesScreen({
 
       <header className="app-header">
         <div className="brand-header-left">
-          <button
-            className="header-back-btn"
-            type="button"
-            onClick={onBack}
-            aria-label="Назад к моим заявкам"
-          >
-            <ChevronLeft className="app-icon app-icon--md" />
-          </button>
+          {showBackButton && (
+            <button
+              className="header-back-btn"
+              type="button"
+              onClick={onBack}
+              aria-label="Назад к моим заявкам"
+            >
+              <ChevronLeft className="app-icon app-icon--md" />
+            </button>
+          )}
           <div className="brand-logo-text">
             <span>REALTY</span>
             <span>MATCH</span>

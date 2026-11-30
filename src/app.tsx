@@ -390,6 +390,9 @@ function App({ webApp: initialWebApp }: AppProps) {
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const activeWebApp = getTelegramWebApp() ?? initialWebApp;
+  // Inside Telegram the back button is its own (see the effect below), shown in the header of
+  // the Mini App. The page draws an arrow back only where Telegram has none, e.g. in a browser.
+  const hasNativeBackButton = Boolean(activeWebApp?.BackButton);
 
   // Do not call webApp.expand() anywhere: Telegram should control the native
   // bottom sheet itself so the user can minimize it with a vertical swipe.
@@ -1041,6 +1044,7 @@ function App({ webApp: initialWebApp }: AppProps) {
         canWithdraw={matchesApp ? STATUS_META[getEffectiveStatus(matchesApp)].canWithdraw : false}
         withdrawingLeadId={withdrawingLeadId}
         contentId={SCREEN_CONTENT_ID}
+        showBackButton={!hasNativeBackButton}
         onBack={closeMatches}
         onOpenLink={openLinkInTelegram}
         onWithdrawLead={handleWithdrawLead}
@@ -1062,14 +1066,16 @@ function App({ webApp: initialWebApp }: AppProps) {
         {/* Top Header */}
         <header className="app-header">
           <div className="brand-header-left">
-            <button
-              className="header-back-btn"
-              type="button"
-              onClick={goBackToDirection}
-              aria-label="Назад к выбору роли"
-            >
-              <ChevronLeft className="app-icon app-icon--md" />
-            </button>
+            {!hasNativeBackButton && (
+              <button
+                className="header-back-btn"
+                type="button"
+                onClick={goBackToDirection}
+                aria-label="Назад к выбору роли"
+              >
+                <ChevronLeft className="app-icon app-icon--md" />
+              </button>
+            )}
             <div className="brand-logo-text">
               <span>REALTY</span>
               <span>MATCH</span>
@@ -1238,7 +1244,7 @@ function App({ webApp: initialWebApp }: AppProps) {
       {/* Top Header */}
       <header className="app-header">
         <div className="brand-header-left">
-          {screen === "form" && (
+          {screen === "form" && !hasNativeBackButton && (
             <button
               className="header-back-btn"
               type="button"

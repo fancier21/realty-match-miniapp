@@ -223,7 +223,7 @@
     --context-badge-bg: rgba(24, 27, 37, 0.85);
     --context-badge-border: rgba(249, 115, 22, 0.2);
     --context-badge-text: #CBD5E1;
-    --textarea-placeholder: rgba(248, 250, 252, 0.52);
+    --textarea-placeholder: rgba(248, 250, 252, 0.3);
     --textarea-divider: rgba(255, 255, 255, 0.08);
     --privacy-icon-color: #38BDF8;
     --success-circle-bg: rgba(24, 27, 37, 0.9);
