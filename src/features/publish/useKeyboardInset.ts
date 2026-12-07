@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { TelegramWebApp } from "./telegram";
+import type { TelegramWebApp } from "../../telegram";
 
 // Heights are in CSS px.
 const KEYBOARD_CONFIRMED_OPEN_PX = 100; // above this we know the keyboard really opened

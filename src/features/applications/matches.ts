@@ -9,7 +9,7 @@
 
 // `import type` is erased when the tests run under Node's type stripping, so this module
 // has no runtime dependency on api.ts.
-import type { ApplicationLead, ApplicationSummary, MatchCard } from "./api";
+import type { ApplicationLead, ApplicationSummary, MatchCard } from "../../api";
 
 /**
  * The words of the card. Those of the message are the bot's, so the two never drift apart;

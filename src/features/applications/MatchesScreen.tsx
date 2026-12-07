@@ -1,6 +1,9 @@
-import { ChevronLeft, Sparkles, User } from "lucide-react";
-import { useCallback, useMemo, type MouseEvent as ReactMouseEvent } from "react";
-import type { ApplicationSummary } from "./api";
+import { Sparkles } from "lucide-react";
+import { useCallback, useMemo } from "react";
+import type { ApplicationSummary } from "../../api";
+import { AppHeader } from "../../components/AppHeader";
+import { SkipLink } from "../../components/SkipLink";
+import { SCREEN_CONTENT_ID } from "../../screen";
 import { MatchCardView } from "./MatchCardView";
 import { getCardMatches, type CardMatch } from "./matches";
 
@@ -13,8 +16,6 @@ interface MatchesScreenProps {
   canWithdraw: boolean;
   /** Id of the request whose withdrawal is in progress, if any. */
   withdrawingLeadId: string | null;
-  /** Id of the content section: the target of the skip link and of the screen's focus. */
-  contentId: string;
   /**
    * Draw an arrow back. Inside Telegram its own back button is in the header of the Mini App,
    * and a second one would only double it; the page has its own where there is none.
@@ -24,7 +25,6 @@ interface MatchesScreenProps {
   onOpenLink: (url: string) => void;
   /** Withdraws the request one card belongs to; the others of the application keep searching. */
   onWithdrawLead: (submissionId: string, match: CardMatch) => void;
-  onSkipToContent: (event: ReactMouseEvent<HTMLAnchorElement>) => void;
 }
 
 /**
@@ -37,12 +37,10 @@ export function MatchesScreen({
   errorMessage,
   canWithdraw,
   withdrawingLeadId,
-  contentId,
   showBackButton,
   onBack,
   onOpenLink,
   onWithdrawLead,
-  onSkipToContent,
 }: MatchesScreenProps) {
   const matches = useMemo(() => (app ? getCardMatches(app) : []), [app]);
 
@@ -59,48 +57,17 @@ export function MatchesScreen({
 
   return (
     <main id="main-content" className="app-shell" tabIndex={-1}>
-      <a href={`#${contentId}`} className="skip-link" onClick={onSkipToContent}>
-        Перейти к основному содержимому
-      </a>
+      <SkipLink />
 
-      <header className="app-header">
-        <div className="brand-header-left">
-          {showBackButton && (
-            <button
-              className="header-back-btn"
-              type="button"
-              onClick={onBack}
-              aria-label="Назад к моим заявкам"
-            >
-              <ChevronLeft className="app-icon app-icon--md" />
-            </button>
-          )}
-          <div className="brand-logo-text">
-            <span>REALTY</span>
-            <span>MATCH</span>
-          </div>
-        </div>
-
-        <div className="brand-header-right">
-          <span className="location-selector-pill">
-            <span className="visually-hidden">Регион: </span>
-            <span>Батуми</span>
-          </span>
-
-          <button
-            className="header-account-btn active"
-            type="button"
-            onClick={onBack}
-            aria-label="Мои заявки и аккаунт"
-            title="Мои заявки"
-          >
-            <User className="app-icon app-icon--md" />
-          </button>
-        </div>
-      </header>
+      <AppHeader
+        backButton={
+          showBackButton ? { label: "Назад к моим заявкам", onClick: onBack } : undefined
+        }
+        accountButton={{ onClick: onBack, active: true }}
+      />
 
       <section
-        id={contentId}
+        id={SCREEN_CONTENT_ID}
         tabIndex={-1}
         className="matches-screen"
         aria-labelledby="matches-heading"

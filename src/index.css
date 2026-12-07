@@ -476,9 +476,18 @@ h1[tabindex="-1"]:focus {
   height: 100%;
   border-radius: 26px;
   overflow: hidden;
-  background: var(--card-deck-bg);
+  /* A 24px blurred copy of the photo shows until the photo itself has loaded, so the cards are not
+     an empty beige square while it travels (the image is only requested after the script runs).
+     --card-deck-bg stays as the colour behind it. */
+  background: var(--card-deck-bg) url("data:image/webp;base64,UklGRsYAAABXRUJQVlA4ILoAAADwBACdASoYABgAPt1gpk6opaMiKA1REBuJbACdL9SAWzlDI2ddNeEqIZlQUUBaJlAA/GdEAeEldJ5PDLNWNkqlp0YoWxnJRGU9sAypgHR16DZwba8XSiql3QA5NQDhOG+kr6zCWM1WmDAc0v0jT8ZrpFM+trbkZc0ZCWROKB8RD3zxzXAxFAGY7H2PwMpeprPsy03U6kfbuywkz2112kBFQnXAmCyDomVXSEKPH/RorPrYceIw2EhEgAA=") center / cover no-repeat;
   border: 1px solid var(--app-card-border);
   transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s ease;
+}
+
+.card-layer picture {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .card-layer img {
@@ -1127,6 +1136,7 @@ h1[tabindex="-1"]:focus {
 
 /* Segmented Control Tabs (Pills) */
 .segmented-tab-row {
+  position: relative;
   display: flex;
   background: var(--app-card-bg);
   border: 1px solid var(--app-card-border);
@@ -1136,7 +1146,30 @@ h1[tabindex="-1"]:focus {
   box-shadow: var(--app-card-shadow);
 }
 
+/* The highlight of the open tab: one pill that slides between the tabs. (Fading the two tabs'
+   backgrounds instead cannot work on the dark theme: a gradient is not interpolated, it jumps.)
+   It is half the row wide, less the row's padding, and is moved by a whole width of itself.
+   Two tabs; a third would need its own `data-tab` rule. */
+.segmented-tab-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 2);
+  border-radius: 9999px;
+  background: var(--app-pill-bg);
+  border: 1px solid var(--app-pill-border);
+  box-shadow: var(--app-pill-shadow);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+.segmented-tab-row[data-tab="archive"] .segmented-tab-thumb {
+  transform: translateX(100%);
+}
+
 .segmented-tab-item {
+  position: relative; /* paints above the sliding pill */
   flex: 1;
   display: inline-flex;
   align-items: center;
@@ -1152,7 +1185,7 @@ h1[tabindex="-1"]:focus {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.15s;
+  transition: color 0.25s, transform 0.15s;
 }
 
 .segmented-tab-item:active {
@@ -1160,19 +1193,29 @@ h1[tabindex="-1"]:focus {
 }
 
 .segmented-tab-item.active {
-  background: var(--app-pill-bg);
-  color: var(--app-pill-text);
-  box-shadow: var(--app-pill-shadow);
-}
-
-:root[data-theme="dark"] .segmented-tab-item.active {
-  background: linear-gradient(135deg, #F97316 0%, #F43F5E 100%);
   color: var(--app-pill-text);
 }
 
 .segmented-tab-count {
   font-size: 12px;
   font-weight: 500;
+}
+
+/* What the tab panel shows is drawn anew on every tab change (the key in AccountScreen), and
+   fades in with a small rise instead of being swapped for the other tab's cards in one frame. */
+.tab-content {
+  animation: tab-content-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes tab-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* Applications Cards List */

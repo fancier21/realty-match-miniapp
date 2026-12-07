@@ -14,7 +14,7 @@ import {
   sourcePostUrl,
   summarizeMatches,
   withdrawLeadConfirmMessage,
-} from "../src/matches.ts";
+} from "../src/features/applications/matches.ts";
 import type { ApplicationMatch, ApplicationSummary, MatchCard } from "../src/api.ts";
 
 // The time of a match is shown in the time zone of the device. Pin one (UTC+4, no daylight

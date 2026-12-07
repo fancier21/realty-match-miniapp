@@ -336,3 +336,16 @@ export function requestTelegramWriteAccess(
     }
   });
 }
+
+/** Asks in Telegram's own dialog (the browser's outside Telegram) and runs `onConfirm` on yes. */
+export function confirmAction(webApp: TelegramWebApp | null, message: string, onConfirm: () => void) {
+  if (webApp?.showConfirm) {
+    webApp.showConfirm(message, (confirmed) => {
+      if (confirmed) {
+        onConfirm();
+      }
+    });
+  } else if (typeof window !== "undefined" && window.confirm(message)) {
+    onConfirm();
+  }
+}
