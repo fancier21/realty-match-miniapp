@@ -637,78 +637,6 @@ h1[tabindex="-1"]:focus {
   display: flex;
   flex-direction: column;
   flex: 1;
-  transition: padding-bottom 0.25s ease-out;
-}
-
-/* Dynamic bottom padding when virtual keyboard opens (iOS & Android) */
-.form-screen.keyboard-open {
-  padding-bottom: max(calc(var(--keyboard-height, 0px) + 36px), 340px);
-}
-
-.keyboard-scroll-anchor {
-  height: 12px;
-  width: 100%;
-  pointer-events: none;
-  flex-shrink: 0;
-}
-
-@media (max-width: 600px) {
-  .form-screen.keyboard-open .form-header-block {
-    margin: 4px 0 8px;
-  }
-
-  .form-screen.keyboard-open .form-role-icon {
-    width: 22px;
-    height: 22px;
-    margin-bottom: 4px;
-  }
-
-  .form-screen.keyboard-open .form-title {
-    font-size: 23px;
-    margin-bottom: 2px;
-  }
-
-  .form-screen.keyboard-open .form-subtitle {
-    font-size: 13px;
-    line-height: 1.35;
-    display: -webkit-box;
-    line-clamp: 1;
-    -webkit-line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .form-screen.keyboard-open .context-notice-badge {
-    margin-bottom: 8px;
-    padding: 6px 12px;
-    font-size: 12px;
-  }
-
-  .form-screen.keyboard-open .smart-textarea-card {
-    padding: 12px 14px 10px;
-    margin-bottom: 12px;
-    border-radius: 18px;
-  }
-
-  .form-screen.keyboard-open .smart-textarea-card textarea {
-    min-height: 85px;
-    font-size: 16px;
-  }
-
-  .form-screen.keyboard-open .textarea-counters-row {
-    margin-top: 8px;
-    padding-top: 8px;
-  }
-
-  .form-screen.keyboard-open .pill-cta-btn {
-    min-height: 50px;
-    height: 50px;
-    margin-bottom: 12px;
-  }
-
-  .form-screen.keyboard-open .privacy-shield-badge {
-    margin-top: 4px;
-  }
 }
 
 .form-header-block {
@@ -811,6 +739,28 @@ h1[tabindex="-1"]:focus {
   font-style: normal;
 }
 
+/* The field is as tall as its placeholder needs. A textarea is only as tall as its rows, so on a narrow
+   screen the last lines of a long placeholder were cut off. An invisible copy of the placeholder (same
+   text, same metrics) shares the grid cell with the textarea, and the cell is as tall as the taller. */
+.textarea-field {
+  display: grid;
+}
+
+.textarea-field > * {
+  grid-area: 1 / 1;
+}
+
+.textarea-placeholder-size {
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
 .textarea-limit-note {
   margin: 0;
   font-size: 12px;
@@ -908,6 +858,131 @@ h1[tabindex="-1"]:focus {
   height: 16px;
   color: var(--privacy-icon-color);
   flex-shrink: 0;
+}
+
+/* The line under the button keeps the distance it had when a 12px spacer element stood between them. */
+.form-footer .privacy-shield-badge {
+  margin-top: 28px;
+}
+
+/* =========================================================
+   Screen 2 with the keyboard open (see useKeyboardInset)
+   =========================================================
+   The page is pinned to the part of the screen that can really be seen (--kb-top, --kb-height) and
+   laid out inside it: the header and the title on top, the button at the bottom, the field between
+   them taking what is left. So the button is above the keyboard on every phone, whether the keyboard
+   shrinks the page (Android) or covers it (iOS), and however little room there is: the field gets
+   smaller, the button does not move. `data-keyboard` is "tight" when there is so little room that the
+   header and the title give way as well. */
+:root[data-keyboard] .app-shell {
+  position: fixed;
+  top: var(--kb-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--kb-height, 100dvh);
+  min-height: 0;
+  margin: 0 auto;
+  padding-top: max(8px, env(safe-area-inset-top));
+  padding-bottom: 12px;
+  overflow: hidden;
+}
+
+:root[data-keyboard] .app-header {
+  flex: none;
+  padding-bottom: 8px;
+}
+
+:root[data-keyboard] .form-screen {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+:root[data-keyboard] .form-header-block {
+  flex: none;
+  margin: 0 0 8px;
+}
+
+:root[data-keyboard] .form-role-icon,
+:root[data-keyboard] .form-subtitle,
+:root[data-keyboard] .privacy-shield-badge {
+  display: none;
+}
+
+:root[data-keyboard] .form-title {
+  margin: 0;
+  font-size: 22px;
+}
+
+:root[data-keyboard] .context-notice-badge {
+  flex: none;
+  margin-bottom: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+:root[data-keyboard] .form-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The part that scrolls when the field, a message and the subscription notice do not all fit. It is
+   a little wider than they are (and padded back), so that the shadow of the field and its focus glow
+   are not cut off by the edge of the scrolling box. */
+:root[data-keyboard] .form-fields {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 -12px;
+  padding: 0 12px 8px;
+  overflow-y: auto;
+}
+
+:root[data-keyboard] .smart-textarea-card {
+  flex: 1 0 150px;
+  margin-bottom: 8px;
+  padding: 12px 14px 10px;
+  border-radius: 18px;
+}
+
+:root[data-keyboard] .textarea-field {
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* Not what sizes the field now: what is left is, and the copy must not add scrolling room either. */
+:root[data-keyboard] .textarea-placeholder-size {
+  display: none;
+}
+
+:root[data-keyboard] .smart-textarea-card textarea {
+  min-height: 0;
+}
+
+:root[data-keyboard] .textarea-counters-row {
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+:root[data-keyboard] .form-footer {
+  flex: none;
+}
+
+:root[data-keyboard] .form-footer .pill-cta-btn {
+  min-height: 50px;
+  height: 50px;
+}
+
+:root[data-keyboard="tight"] .app-header,
+:root[data-keyboard="tight"] .form-header-block {
+  display: none;
+}
+
+:root[data-keyboard="tight"] .smart-textarea-card {
+  flex-basis: 96px;
 }
 
 /* =========================================================

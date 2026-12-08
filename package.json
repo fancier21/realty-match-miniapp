@@ -11,7 +11,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "test": "node --experimental-strip-types --test tests/api_and_telegram.test.ts tests/matches.test.ts tests/publish_validation.test.ts tests/application_status.test.ts tests/telegram_confirm.test.ts",
+    "test": "node --experimental-strip-types --test tests/api_and_telegram.test.ts tests/matches.test.ts tests/publish_validation.test.ts tests/application_status.test.ts tests/telegram_confirm.test.ts tests/keyboard.test.ts",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
   },
