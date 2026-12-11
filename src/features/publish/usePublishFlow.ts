@@ -7,6 +7,7 @@ import {
   submitPublishRequest,
   type DirectionHint,
 } from "../../api";
+import type { Message } from "../../i18n/types";
 import type { Screen } from "../../screen";
 import {
   createIdempotencyKey,
@@ -44,7 +45,8 @@ interface UsePublishFlowOptions {
 export function usePublishFlow({ webApp: activeWebApp, screen, setScreen }: UsePublishFlowOptions) {
   const [direction, setDirection] = useState<DirectionHint | null>(null);
   const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  // Kept as a Message, not as words: the screen puts it into the language it is in when it draws.
+  const [error, setError] = useState<Message | null>(null);
   const [retryNeedsNewIdempotencyKey, setRetryNeedsNewIdempotencyKey] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(createIdempotencyKey);
   const [textTruncated, setTextTruncated] = useState(false);
@@ -147,7 +149,7 @@ export function usePublishFlow({ webApp: activeWebApp, screen, setScreen }: UseP
       if (recheck === "auto") {
         return;
       }
-      setError("Откройте приложение через Telegram и попробуйте ещё раз.");
+      setError({ key: "flow.openInTelegram" });
       setScreen("error");
       return;
     }
@@ -160,7 +162,7 @@ export function usePublishFlow({ webApp: activeWebApp, screen, setScreen }: UseP
       if (recheck === "auto") {
         return;
       }
-      setError("Откройте приложение через кнопку «Подать заявку».");
+      setError({ key: "flow.openViaButton" });
       setScreen("error");
       return;
     }

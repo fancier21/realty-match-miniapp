@@ -1,3 +1,6 @@
+// `import type` is erased when the tests run under Node's type stripping.
+import type { Message } from "../../i18n/types";
+
 export const MIN_TEXT_LENGTH = 10;
 export const MAX_TEXT_LENGTH = 4000;
 
@@ -37,19 +40,20 @@ export function countTags(value: string): number {
   return Math.min(count, 100);
 }
 
-export function getValidationError(text: string): string | null {
+/** What is wrong with the text, as a Message the screen puts into words; null if nothing. */
+export function getValidationError(text: string): Message | null {
   const contentLength = countUnicodeCharacters(text.trim());
 
   if (contentLength === 0) {
-    return "Пожалуйста, опишите вашу заявку.";
+    return { key: "error.textRequired" };
   }
 
   if (contentLength < MIN_TEXT_LENGTH) {
-    return "Опишите заявку подробнее (минимум 10 символов).";
+    return { key: "error.textTooShort" };
   }
 
   if (countUnicodeCharacters(text) > MAX_TEXT_LENGTH) {
-    return `Заявка не должна быть длиннее ${MAX_TEXT_LENGTH} символов.`;
+    return { key: "validation.tooLong", params: { max: MAX_TEXT_LENGTH } };
   }
 
   return null;

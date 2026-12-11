@@ -1,13 +1,16 @@
 import { AlertCircle, ArrowRight } from "lucide-react";
+import { useI18n } from "../../i18n/context";
+import type { Message } from "../../i18n/types";
 
 interface ErrorScreenProps {
-  error: string | null;
+  error: Message | null;
   onRetry: () => void;
   onEdit: () => void;
 }
 
 /** Screen 4: the application was not sent. */
 export function ErrorScreen({ error, onRetry, onEdit }: ErrorScreenProps) {
+  const { t, tm } = useI18n();
   return (
     <main id="main-content" className="app-shell" tabIndex={-1}>
       <section className="error-screen" aria-labelledby="error-heading-title">
@@ -15,10 +18,10 @@ export function ErrorScreen({ error, onRetry, onEdit }: ErrorScreenProps) {
           <AlertCircle className="app-icon app-icon--xl" />
         </div>
 
-        <h1 id="error-heading-title" className="error-title" tabIndex={-1}>Не получилось отправить</h1>
+        <h1 id="error-heading-title" className="error-title" tabIndex={-1}>{t("errorScreen.title")}</h1>
 
         <p className="error-description">
-          {error ?? "Попробуйте ещё раз."}
+          {error ? tm(error) : t("errorScreen.fallback")}
         </p>
 
         <div className="error-actions-group">
@@ -26,17 +29,17 @@ export function ErrorScreen({ error, onRetry, onEdit }: ErrorScreenProps) {
             className="pill-cta-btn"
             type="button"
             onClick={onRetry}
-            aria-label="Повторить отправку заявки"
+            aria-label={t("errorScreen.retryAria")}
           >
-            Повторить <ArrowRight className="app-icon app-icon--sm btn-arrow" />
+            {t("common.retry")} <ArrowRight className="app-icon app-icon--sm btn-arrow" />
           </button>
           <button
             className="secondary-pill-btn"
             type="button"
             onClick={onEdit}
-            aria-label="Вернуться к редактированию заявки"
+            aria-label={t("errorScreen.editAria")}
           >
-            Изменить заявку
+            {t("errorScreen.edit")}
           </button>
         </div>
       </section>

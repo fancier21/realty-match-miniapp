@@ -10,24 +10,16 @@
 // `import type` is erased when the tests run under Node's type stripping, so this module
 // has no runtime dependency on api.ts.
 import type { ApplicationLead, ApplicationSummary, MatchCard } from "../../api";
+import type { Message, Translate } from "../../i18n/types";
 
 /**
- * The words of the card. Those of the message are the bot's, so the two never drift apart;
- * the withdraw button and its note are the bot's too: "Снять заявку с поиска" under the
- * message, "Заявка снята с поиска" once it is done.
+ * The words of the card are in the catalogs (`match.*`). Those of the message are the bot's, so
+ * the two never drift apart; the withdraw button and its note are the bot's too: "Снять заявку с
+ * поиска" under the message, "Заявка снята с поиска" once it is done.
  */
-export const MATCH_CARD_TEXT = {
-  title: "Найден мэтч по вашему запросу!",
-  yourRequest: "Ваш запрос",
-  variant: "Найденный вариант",
-  openPost: "Открыть исходное объявление",
-  contactButton: "Связаться",
-  messageButton: "Сообщение",
-  noDescription: "—",
-  withdrawButton: "Снять заявку с поиска",
-  withdrawing: "Снимаем с поиска...",
-  withdrawnNote: "Заявка снята с поиска",
-} as const;
+
+/** What a request without a description shows in its place; no words, so no translation. */
+export const NO_DESCRIPTION = "—";
 
 /** A match that can be shown: it came with its card. */
 export interface CardMatch {
@@ -197,27 +189,27 @@ export function sourcePostUrl(card: MatchCard): string | null {
  * The lines under "Найденный вариант", in the order and with the labels of the bot's message.
  * A line the bot would not print is not here either.
  */
-export function cardDetailRows(card: MatchCard): CardRow[] {
+export function cardDetailRows(card: MatchCard, t: Translate): CardRow[] {
   const rows: CardRow[] = [
-    { label: "Тип", value: `${card.operation} | ${card.property_type}` },
-    { label: "Город", value: card.city },
+    { label: t("match.row.type"), value: `${card.operation} | ${card.property_type}` },
+    { label: t("match.row.city"), value: card.city },
   ];
   if (card.rooms) {
-    rows.push({ label: "Комнат", value: card.rooms });
+    rows.push({ label: t("match.row.rooms"), value: card.rooms });
   }
   rows.push({
-    label: "Описание",
-    value: card.description ? `«${card.description}»` : MATCH_CARD_TEXT.noDescription,
+    label: t("match.row.description"),
+    value: card.description ? `«${card.description}»` : NO_DESCRIPTION,
   });
   if (card.match_reason) {
-    rows.push({ label: "Совпадение", value: card.match_reason });
+    rows.push({ label: t("match.row.reason"), value: card.match_reason });
   }
   if (card.unverified) {
-    rows.push({ label: "Не удалось проверить", value: card.unverified });
+    rows.push({ label: t("match.row.unverified"), value: card.unverified });
   }
   const contact = contactLabel(card);
   if (contact) {
-    rows.push({ label: "Контакт", value: contact });
+    rows.push({ label: t("match.row.contact"), value: contact });
   }
   return rows;
 }
@@ -232,14 +224,15 @@ const CONFIRM_REQUEST_LENGTH = 100;
  * application holding "1+1 or 1+2" has a button on each card and the person must see which
  * of them the answer ends.
  */
-export function withdrawLeadConfirmMessage(card: MatchCard): string {
+export function withdrawLeadConfirmMessage(card: MatchCard): Message {
   const letters = Array.from(card.your_request.replace(/\s+/g, " ").trim());
   const request =
     letters.length > CONFIRM_REQUEST_LENGTH
       ? `${letters.slice(0, CONFIRM_REQUEST_LENGTH - 1).join("")}…`
       : letters.join("");
-  const subject = request ? `запрос «${request}»` : "этот запрос";
-  return `Снять с поиска ${subject}?\nВы больше не будете получать по нему предложения.`;
+  return request
+    ? { key: "confirm.withdrawLead", params: { request } }
+    : { key: "confirm.withdrawLeadNoRequest" };
 }
 
 const WITHDRAWN = { status: "withdrawn", lifecycle_status: "withdrawn" } as const;

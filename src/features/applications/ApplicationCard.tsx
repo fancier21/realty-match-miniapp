@@ -1,6 +1,7 @@
 import { ArrowRight, Calendar, Sparkles, Trash2 } from "lucide-react";
 import { memo } from "react";
 import type { ApplicationSummary } from "../../api";
+import { useI18n } from "../../i18n/context";
 import { summarizeMatches } from "./matches";
 import { STATUS_META, getEffectiveStatus } from "./status";
 
@@ -30,6 +31,7 @@ export const ApplicationCard = memo(function ApplicationCard({
   onWithdraw,
   onOpenMatches,
 }: ApplicationCardProps) {
+  const { t } = useI18n();
   const dateStr = formatDate(app.created_at);
   const meta = STATUS_META[getEffectiveStatus(app)];
   const { count: matchCount, latest: latestMatchTime } = summarizeMatches(app);
@@ -38,7 +40,7 @@ export const ApplicationCard = memo(function ApplicationCard({
     <div role="listitem">
       <article className="application-card">
         <div className="application-card-header">
-          <span className={`status-badge ${meta.className}`}>{meta.label}</span>
+          <span className={`status-badge ${meta.className}`}>{t(meta.labelKey)}</span>
         </div>
 
         <p className="application-card-text">{app.text}</p>
@@ -53,13 +55,13 @@ export const ApplicationCard = memo(function ApplicationCard({
               <Sparkles className="app-icon app-icon--xs" aria-hidden="true" />
               <span className="card-matches-text">
                 <span>
-                  Совпадения: {matchCount}
-                  <span className="visually-hidden"> по заявке от {dateStr}</span>
+                  {t("card.matches", { count: matchCount })}
+                  <span className="visually-hidden"> {t("card.matchesA11y", { date: dateStr })}</span>
                 </span>
                 {latestMatchTime && (
                   <span className="card-matches-latest">
                     {" "}
-                    Последнее: {latestMatchTime}
+                    {t("card.latest", { time: latestMatchTime })}
                   </span>
                 )}
               </span>
@@ -81,11 +83,11 @@ export const ApplicationCard = memo(function ApplicationCard({
               disabled={isWithdrawing}
               onClick={() => void onWithdraw(app.submission_id)}
               aria-label={
-                isWithdrawing ? "Отписываемся от заявки…" : `Отписаться от заявки от ${dateStr}`
+                isWithdrawing ? t("card.withdrawingAria") : t("card.withdrawAria", { date: dateStr })
               }
             >
               <Trash2 className="app-icon app-icon--xs" />
-              <span>{isWithdrawing ? "Отписываемся..." : "Отписаться"}</span>
+              <span>{isWithdrawing ? t("card.withdrawing") : t("card.withdraw")}</span>
             </button>
           )}
         </div>

@@ -1,5 +1,6 @@
 import { Component, useEffect, useRef, type ErrorInfo, type ReactNode } from "react";
 import { AlertCircle, RotateCw } from "lucide-react";
+import { useI18n } from "./i18n/context";
 import type { TelegramWebApp } from "./telegram";
 
 interface ErrorBoundaryProps {
@@ -56,6 +57,7 @@ interface CrashScreenProps {
 // Deliberately self-contained: it must not depend on any app state that may be what broke.
 // It reuses the error-screen styles, so it looks like the rest of the app in both themes.
 function CrashScreen({ webApp, onReload }: CrashScreenProps) {
+  const { t } = useI18n();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const canClose = typeof webApp?.close === "function";
 
@@ -88,24 +90,23 @@ function CrashScreen({ webApp, onReload }: CrashScreenProps) {
           <AlertCircle className="app-icon app-icon--xl" />
         </div>
         <h1 id="crash-heading-title" ref={headingRef} className="error-title" tabIndex={-1}>
-          Что-то пошло не так
+          {t("crash.title")}
         </h1>
         <p className="error-description">
-          Приложение столкнулось с неожиданной ошибкой. Перезагрузите его; то, что вы не успели
-          отправить, может не сохраниться.
+          {t("crash.description")}
         </p>
         <div className="error-actions-group">
           <button className="pill-cta-btn" type="button" onClick={onReload}>
-            Перезагрузить <RotateCw className="app-icon app-icon--sm btn-arrow" />
+            {t("common.reload")} <RotateCw className="app-icon app-icon--sm btn-arrow" />
           </button>
           {canClose && (
             <button
               className="secondary-pill-btn"
               type="button"
               onClick={close}
-              aria-label="Закрыть приложение"
+              aria-label={t("common.closeApp")}
             >
-              Закрыть
+              {t("common.close")}
             </button>
           )}
         </div>

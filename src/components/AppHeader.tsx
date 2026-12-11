@@ -1,4 +1,6 @@
 import { ChevronLeft, User } from "lucide-react";
+import { useI18n } from "../i18n/context";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 
 interface AppHeaderProps {
   /**
@@ -6,7 +8,7 @@ interface AppHeaderProps {
    * Mini App (a second one would only double it) and on the screens that have nothing to go back to.
    */
   backButton?: { label: string; onClick: () => void };
-  /** The round "Мои заявки" button on the right. */
+  /** The round "My applications" button on the right. */
   accountButton: {
     onClick: () => void;
     /** Drawn as pressed: this screen is the one the button stands for. */
@@ -16,10 +18,11 @@ interface AppHeaderProps {
   };
 }
 
-/** The header every screen has: the logo, the region, the way to "Мои заявки". */
+/** The header every screen has: the logo, the region, the language, the way to "My applications". */
 export function AppHeader({ backButton, accountButton }: AppHeaderProps) {
+  const { t } = useI18n();
   return (
-    <header className="app-header">
+    <header className={backButton ? "app-header app-header--has-back" : "app-header"}>
       <div className="brand-header-left">
         {backButton && (
           <button
@@ -39,18 +42,20 @@ export function AppHeader({ backButton, accountButton }: AppHeaderProps) {
 
       <div className="brand-header-right">
         <span className="location-selector-pill">
-          <span className="visually-hidden">Регион: </span>
-          <span>Батуми</span>
+          <span className="visually-hidden">{t("header.region")}</span>
+          <span>{t("common.city")}</span>
           {/*<ChevronDown className="app-icon app-icon--xs chevron-icon" />*/}
         </span>
+
+        <LanguageSwitcher />
 
         <button
           className={accountButton.active ? "header-account-btn active" : "header-account-btn"}
           aria-current={accountButton.current ? "page" : undefined}
           type="button"
           onClick={accountButton.onClick}
-          aria-label="Мои заявки и аккаунт"
-          title="Мои заявки"
+          aria-label={t("header.accountLabel")}
+          title={t("common.myApplications")}
         >
           <User className="app-icon app-icon--md" />
         </button>

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  MATCH_CARD_TEXT,
+  NO_DESCRIPTION,
   cardDetailRows,
   contactLabel,
   contactUrl,
@@ -16,6 +16,11 @@ import {
   withdrawLeadConfirmMessage,
 } from "../src/features/applications/matches.ts";
 import type { ApplicationMatch, ApplicationSummary, MatchCard } from "../src/api.ts";
+import ru from "../src/i18n/catalog/ru.ts";
+import { t, tm } from "./i18n_helpers.ts";
+
+// The question as the person reads it (in Russian).
+const confirmText = (card: MatchCard) => tm(withdrawLeadConfirmMessage(card));
 
 // The time of a match is shown in the time zone of the device. Pin one (UTC+4, no daylight
 // saving) so the expected values do not depend on the machine that runs the tests.
@@ -68,6 +73,7 @@ test("a full card has the lines of the bot's message, in its order", () => {
       unverified: "срок аренды",
       contact_username: "bob_owner",
     }),
+    t,
   );
 
   assert.deepEqual(rows, [
@@ -82,7 +88,7 @@ test("a full card has the lines of the bot's message, in its order", () => {
 });
 
 test("a line the bot would not print is not shown", () => {
-  const rows = cardDetailRows(card({ rooms: null, match_reason: null, unverified: null }));
+  const rows = cardDetailRows(card({ rooms: null, match_reason: null, unverified: null }), t);
 
   assert.deepEqual(
     rows.map((row) => row.label),
@@ -91,22 +97,21 @@ test("a line the bot would not print is not shown", () => {
 });
 
 test("a description with nothing left in it is a dash, like in the bot", () => {
-  const rows = cardDetailRows(card({ description: null }));
+  const rows = cardDetailRows(card({ description: null }), t);
 
   assert.deepEqual(rows.find((row) => row.label === "Описание"), {
     label: "Описание",
-    value: MATCH_CARD_TEXT.noDescription,
+    value: NO_DESCRIPTION,
   });
-  assert.equal(MATCH_CARD_TEXT.noDescription, "—");
+  assert.equal(NO_DESCRIPTION, "—");
 });
 
 test("the words of the card are the bot's", () => {
-  assert.equal(MATCH_CARD_TEXT.title, "Найден мэтч по вашему запросу!");
-  assert.equal(MATCH_CARD_TEXT.yourRequest, "Ваш запрос");
-  assert.equal(MATCH_CARD_TEXT.variant, "Найденный вариант");
-  assert.equal(MATCH_CARD_TEXT.openPost, "Открыть исходное объявление");
-  assert.equal(MATCH_CARD_TEXT.contactButton, "Связаться");
-  assert.equal(MATCH_CARD_TEXT.messageButton, "Сообщение");
+  assert.equal(ru["match.title"], "Найден мэтч по вашему запросу!");
+  assert.equal(ru["match.yourRequest"], "Ваш запрос");
+  assert.equal(ru["match.variant"], "Найденный вариант");
+  assert.equal(ru["match.openPost"], "Открыть исходное объявление");
+  assert.equal(ru["match.contact"], "Связаться");
 });
 
 // --- Contact ----------------------------------------------------------------------------
@@ -400,34 +405,34 @@ test("a request with no state at all cannot be withdrawn from its card", () => {
 });
 
 test("the words of the button and of the note are the bot's", () => {
-  assert.equal(MATCH_CARD_TEXT.withdrawButton, "Снять заявку с поиска");
-  assert.equal(MATCH_CARD_TEXT.withdrawing, "Снимаем с поиска...");
-  assert.equal(MATCH_CARD_TEXT.withdrawnNote, "Заявка снята с поиска");
+  assert.equal(ru["match.withdraw"], "Снять заявку с поиска");
+  assert.equal(ru["match.withdrawing"], "Снимаем с поиска...");
+  assert.equal(ru["match.withdrawn"], "Заявка снята с поиска");
 });
 
 // --- The question before a request is withdrawn -----------------------------------------
 
 test("the question names the request, so the cards of '1+1' and '1+2' are told apart", () => {
   assert.equal(
-    withdrawLeadConfirmMessage(card({ your_request: "Сниму 1+2 в Батуми" })),
+    confirmText(card({ your_request: "Сниму 1+2 в Батуми" })),
     "Снять с поиска запрос «Сниму 1+2 в Батуми»?\nВы больше не будете получать по нему предложения.",
   );
 });
 
 test("the question puts the request on one line", () => {
-  const message = withdrawLeadConfirmMessage(card({ your_request: "  Сниму\n\n 1+2   в   Батуми " }));
+  const message = confirmText(card({ your_request: "  Сниму\n\n 1+2   в   Батуми " }));
 
   assert.match(message, /^Снять с поиска запрос «Сниму 1\+2 в Батуми»\?\n/);
 });
 
 test("a long request is quoted in part, without cutting a character in two", () => {
-  const long = withdrawLeadConfirmMessage(card({ your_request: "а".repeat(500) }));
+  const long = confirmText(card({ your_request: "а".repeat(500) }));
   const quoted = long.split("«")[1].split("»")[0];
 
   assert.equal(Array.from(quoted).length, 100);
   assert.ok(quoted.endsWith("…"));
 
-  const emoji = withdrawLeadConfirmMessage(card({ your_request: "🏠".repeat(500) }));
+  const emoji = confirmText(card({ your_request: "🏠".repeat(500) }));
   assert.doesNotMatch(emoji, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
   assert.equal(Array.from(emoji.split("«")[1].split("»")[0]).length, 100);
 });
@@ -435,13 +440,13 @@ test("a long request is quoted in part, without cutting a character in two", () 
 test("a request of exactly the quoted length is quoted whole", () => {
   const exact = "б".repeat(100);
 
-  assert.ok(withdrawLeadConfirmMessage(card({ your_request: exact })).includes(`«${exact}»`));
+  assert.ok(confirmText(card({ your_request: exact })).includes(`«${exact}»`));
 });
 
 test("the question still makes sense when the card has no request text", () => {
   for (const empty of ["", "   ", "\n"]) {
     assert.match(
-      withdrawLeadConfirmMessage(card({ your_request: empty })),
+      confirmText(card({ your_request: empty })),
       /^Снять с поиска этот запрос\?\n/,
     );
   }

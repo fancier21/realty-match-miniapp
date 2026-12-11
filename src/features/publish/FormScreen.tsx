@@ -1,22 +1,19 @@
 import { ArrowRight, Check, Home, Search, ShieldCheck } from "lucide-react";
 import { useRef, type ChangeEvent, type FormEvent, type MouseEvent } from "react";
 import type { DirectionHint } from "../../api";
+import { useI18n } from "../../i18n/context";
+import type { Message } from "../../i18n/types";
 import { SCREEN_CONTENT_ID } from "../../screen";
 import { getInitData, openTelegramLink, type TelegramWebApp } from "../../telegram";
 import { SubscriptionBanner } from "./SubscriptionBanner";
 import { useKeyboardInset } from "./useKeyboardInset";
 import { MAX_TEXT_LENGTH, countTags, countUnicodeCharacters } from "./validation";
 
-const PLACEHOLDER_DEMAND =
-  "Например:\nСниму квартиру 1+1 в Батуми, 50–60 м², не выше 3-го этажа. Рассматриваю долгосрочную аренду до $500 в месяц или посуточную до $50 в сутки.";
-const PLACEHOLDER_OFFER =
-  "Например:\nСдаю квартиру 1+1 в Батуми, 60 м², на 12 этаже, светлая, с балконом. Долгосрочно — $700 в месяц, посуточно — $50 в сутки.";
-
 interface FormScreenProps {
   webApp: TelegramWebApp | null;
   direction: DirectionHint | null;
   text: string;
-  error: string | null;
+  error: Message | null;
   /** The text was cut to the limit while it was typed or pasted. */
   textTruncated: boolean;
   /** The request is on the way: the form stays, but cannot be sent again. */
@@ -44,6 +41,7 @@ export function FormScreen({
   onTextChange,
   onSubmit,
 }: FormScreenProps) {
+  const { t, tm } = useI18n();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const submitButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -66,7 +64,7 @@ export function FormScreen({
   // Detect whether the Mini App was opened from the channel itself
   const isFromChannel = webApp?.initDataUnsafe?.chat_type === "channel";
 
-  const placeholder = direction === "demand" ? PLACEHOLDER_DEMAND : PLACEHOLDER_OFFER;
+  const placeholder = t(direction === "demand" ? "form.placeholder.demand" : "form.placeholder.offer");
 
   function handleSubmitButtonPress() {
     // aria-disabled (not `disabled`) keeps focus on the button, so the click itself must be guarded.
@@ -113,30 +111,30 @@ export function FormScreen({
           )}
         </div>
         <h1 id="form-heading-title" className="form-title" tabIndex={-1}>
-          {direction === "demand" ? "Ищу недвижимость" : "Предлагаю недвижимость"}
+          {direction === "demand" ? t("form.title.demand") : t("form.title.offer")}
         </h1>
         <p className="form-subtitle">
           {direction === "demand"
-            ? "Расскажите, что именно вы ищете и в каких параметрах."
-            : "Расскажите, что именно вы предлагаете и в каких параметрах."}
+            ? t("form.subtitle.demand")
+            : t("form.subtitle.offer")}
         </p>
       </div>
 
       {!isInsideTelegram && (
         <div className="context-notice-badge" role="status">
-          Для отправки откройте приложение внутри Telegram.
+          {t("form.notInTelegram")}
         </div>
       )}
 
-      <form className="form-body" onSubmit={handleSubmit} noValidate aria-label="Форма создания заявки">
+      <form className="form-body" onSubmit={handleSubmit} noValidate aria-label={t("form.ariaForm")}>
         {/* What can scroll when there is little room (the keyboard is up): the field, a message,
             the subscription notice. The button below it never does. */}
         <div className="form-fields">
           <div className="smart-textarea-card">
             <label htmlFor="application-text" className="visually-hidden">
               {direction === "demand"
-                ? "Опишите параметры поиска недвижимости"
-                : "Опишите параметры предлагаемой недвижимости"}
+                ? t("form.label.demand")
+                : t("form.label.offer")}
             </label>
 
             {/* A textarea is as tall as its rows, whatever its placeholder is, so on a narrow screen
@@ -169,24 +167,24 @@ export function FormScreen({
                   {charCount} / {MAX_TEXT_LENGTH}
                 </span>
                 <span className="visually-hidden">
-                  Символов: {charCount} из {MAX_TEXT_LENGTH}.
+                  {t("form.charCountA11y", { count: charCount, max: MAX_TEXT_LENGTH })}
                 </span>
               </span>
               <span id="text-tags">
                 <span aria-hidden="true">{tagCount} / 100</span>
                 <span className="visually-hidden">
-                  Распознано ключевых параметров: {tagCount} из 100.
+                  {t("form.tagCountA11y", { count: tagCount, max: 100 })}
                 </span>
               </span>
             </div>
             <p className="textarea-limit-note" role="status">
-              {textTruncated ? `Текст сокращён до ${MAX_TEXT_LENGTH} символов.` : ""}
+              {textTruncated ? t("form.truncated", { max: MAX_TEXT_LENGTH }) : ""}
             </p>
           </div>
 
           {error && (
             <p id="form-error-msg" className="form-error-text" role="alert">
-              {error}
+              {tm(error)}
             </p>
           )}
 
@@ -209,34 +207,34 @@ export function FormScreen({
             aria-busy={isSubmitBusy}
             aria-label={
               isCheckingSubscription
-                ? "Проверяем подписку…"
+                ? t("form.submit.checking")
                 : screen === "submitting"
-                ? "Отправляем заявку..."
+                ? t("form.submit.sendingAria")
                 : subscriptionRequired
-                ? "Я подписался, отправить"
-                : "Продолжить"
+                ? t("form.submit.subscribed")
+                : t("form.submit.continue")
             }
             onMouseDown={handleSubmitButtonMouseDown}
             onClick={handleSubmitButtonPress}
           >
             {isCheckingSubscription ? (
-              "Проверяем подписку…"
+              t("form.submit.checking")
             ) : screen === "submitting" ? (
-              "Отправляем…"
+              t("form.submit.sending")
             ) : subscriptionRequired ? (
               <>
-                Я подписался, отправить <Check className="app-icon app-icon--sm btn-arrow" />
+                {t("form.submit.subscribed")} <Check className="app-icon app-icon--sm btn-arrow" />
               </>
             ) : (
               <>
-                Продолжить <ArrowRight className="app-icon app-icon--sm btn-arrow" />
+                {t("form.submit.continue")} <ArrowRight className="app-icon app-icon--sm btn-arrow" />
               </>
             )}
           </button>
 
           <div className="privacy-shield-badge">
             <ShieldCheck className="app-icon app-icon--sm" />
-            <span>Ваша заявка будет обработана в приватном режиме</span>
+            <span>{t("form.privacy")}</span>
           </div>
         </div>
       </form>

@@ -8,6 +8,8 @@ import {
   type ApiErrorKind,
   type ApplicationSummary,
 } from "../../api";
+import { useI18n } from "../../i18n/context";
+import type { Message } from "../../i18n/types";
 import { confirmAction, type TelegramWebApp } from "../../telegram";
 import {
   markApplicationWithdrawn,
@@ -17,9 +19,9 @@ import {
 } from "./matches";
 import { STATUS_META, getEffectiveStatus, type AppsTab } from "./status";
 
-const WITHDRAW_FALLBACK_ERROR = "Не удалось отписаться от заявки. Попробуйте ещё раз.";
+const WITHDRAW_FALLBACK_ERROR: Message = { key: "error.withdrawFailed" };
 // Only these error kinds have a message that makes sense for a withdraw action;
-// everything else (e.g. request_failed) would read "не удалось отправить заявку".
+// everything else (e.g. request_failed) would read "could not send the application".
 const WITHDRAW_ERROR_KINDS_WITH_OWN_MESSAGE: ReadonlySet<ApiErrorKind> = new Set<ApiErrorKind>([
   "timeout",
   "network_error",
@@ -29,7 +31,7 @@ const WITHDRAW_ERROR_KINDS_WITH_OWN_MESSAGE: ReadonlySet<ApiErrorKind> = new Set
   "not_found",
 ]);
 
-function getWithdrawErrorMessage(error: unknown): string {
+function getWithdrawErrorMessage(error: unknown): Message {
   return error instanceof ApiError && WITHDRAW_ERROR_KINDS_WITH_OWN_MESSAGE.has(error.kind)
     ? getUserFacingApiError(error)
     : WITHDRAW_FALLBACK_ERROR;
@@ -56,6 +58,7 @@ interface UseApplicationsOptions {
  * list, its tab and its error are still there when the matches of an application are closed.
  */
 export function useApplications({ webApp, initData, isOpen }: UseApplicationsOptions) {
+  const { t, tm } = useI18n();
   // My Applications state
   // Starts as "loading": entering the screen goes through openAccount(), which
   // also resets it, so the empty state is never flashed before the fetch starts.
@@ -65,7 +68,8 @@ export function useApplications({ webApp, initData, isOpen }: UseApplicationsOpt
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   // The request (lead) of an application whose withdrawal from a match card is in progress.
   const [withdrawingLeadId, setWithdrawingLeadId] = useState<string | null>(null);
-  const [accountError, setAccountError] = useState<string | null>(null);
+  // A Message, put into words by the screen in the language it is in when it draws it.
+  const [accountError, setAccountError] = useState<Message | null>(null);
 
   // Fetch applications while the My Applications screen is open (or on retry).
   // `cancelled` guards against stale responses after leaving the screen.
@@ -114,7 +118,7 @@ export function useApplications({ webApp, initData, isOpen }: UseApplicationsOpt
   const displayedApps = activeTab === "active" ? activeApps : archivedApps;
 
   const handleWithdraw = useCallback(async (submissionId: string) => {
-    const confirmMsg = "Отписаться от этой заявки?\nВы больше не будете получать по ней предложения.";
+    const confirmMsg = t("confirm.withdrawApplication");
     const doWithdraw = async () => {
       setAccountError(null);
       setWithdrawingId(submissionId);
@@ -141,7 +145,7 @@ export function useApplications({ webApp, initData, isOpen }: UseApplicationsOpt
     };
 
     confirmAction(webApp, confirmMsg, () => void doWithdraw());
-  }, [webApp, initData]);
+  }, [webApp, initData, t]);
 
   // The "Снять заявку с поиска" of a match card ends one request of the application ("1+1" but not "1+2"),
   // like the button under the bot's message; the other requests keep searching.
@@ -171,9 +175,9 @@ export function useApplications({ webApp, initData, isOpen }: UseApplicationsOpt
         }
       };
 
-      confirmAction(webApp, withdrawLeadConfirmMessage(match.card), () => void doWithdraw());
+      confirmAction(webApp, tm(withdrawLeadConfirmMessage(match.card)), () => void doWithdraw());
     },
-    [webApp, initData],
+    [webApp, initData, tm],
   );
 
   const clearError = useCallback(() => setAccountError(null), []);

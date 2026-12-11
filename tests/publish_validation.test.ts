@@ -8,6 +8,13 @@ import {
   getValidationError,
   limitUnicodeCharacters,
 } from "../src/features/publish/validation.ts";
+import { tm } from "./i18n_helpers.ts";
+
+// The error as the person reads it (in Russian); null when the text is fine.
+const validationError = (text: string) => {
+  const error = getValidationError(text);
+  return error === null ? null : tm(error);
+};
 
 test("characters are counted as code points, not UTF-16 units", () => {
   assert.equal(countUnicodeCharacters("abc"), 3);
@@ -38,30 +45,30 @@ test("countTags is capped at 100", () => {
 });
 
 test("an empty or blank text asks to describe the application", () => {
-  assert.equal(getValidationError(""), "Пожалуйста, опишите вашу заявку.");
-  assert.equal(getValidationError("   \n\t "), "Пожалуйста, опишите вашу заявку.");
+  assert.equal(validationError(""), "Пожалуйста, опишите вашу заявку.");
+  assert.equal(validationError("   \n\t "), "Пожалуйста, опишите вашу заявку.");
 });
 
 test("a text shorter than the minimum (after trimming) asks for more detail", () => {
   const tooShort = "a".repeat(MIN_TEXT_LENGTH - 1);
-  assert.equal(getValidationError(tooShort), "Опишите заявку подробнее (минимум 10 символов).");
-  assert.equal(getValidationError(`   ${tooShort}   `), "Опишите заявку подробнее (минимум 10 символов).");
-  assert.equal(getValidationError("😀".repeat(MIN_TEXT_LENGTH - 1)), "Опишите заявку подробнее (минимум 10 символов).");
+  assert.equal(validationError(tooShort), "Опишите заявку подробнее (минимум 10 символов).");
+  assert.equal(validationError(`   ${tooShort}   `), "Опишите заявку подробнее (минимум 10 символов).");
+  assert.equal(validationError("😀".repeat(MIN_TEXT_LENGTH - 1)), "Опишите заявку подробнее (минимум 10 символов).");
 });
 
 test("the minimum is inclusive and counts characters, not UTF-16 units", () => {
-  assert.equal(getValidationError("a".repeat(MIN_TEXT_LENGTH)), null);
-  assert.equal(getValidationError("😀".repeat(MIN_TEXT_LENGTH)), null);
+  assert.equal(validationError("a".repeat(MIN_TEXT_LENGTH)), null);
+  assert.equal(validationError("😀".repeat(MIN_TEXT_LENGTH)), null);
 });
 
 test("the maximum is inclusive and is measured on the text as typed (not trimmed)", () => {
-  assert.equal(getValidationError("a".repeat(MAX_TEXT_LENGTH)), null);
+  assert.equal(validationError("a".repeat(MAX_TEXT_LENGTH)), null);
   assert.equal(
-    getValidationError("a".repeat(MAX_TEXT_LENGTH + 1)),
+    validationError("a".repeat(MAX_TEXT_LENGTH + 1)),
     `Заявка не должна быть длиннее ${MAX_TEXT_LENGTH} символов.`,
   );
   assert.equal(
-    getValidationError(`${"a".repeat(MAX_TEXT_LENGTH)} `),
+    validationError(`${"a".repeat(MAX_TEXT_LENGTH)} `),
     `Заявка не должна быть длиннее ${MAX_TEXT_LENGTH} символов.`,
   );
 });

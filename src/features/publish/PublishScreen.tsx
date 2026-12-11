@@ -1,5 +1,6 @@
 import { AppHeader } from "../../components/AppHeader";
 import { SkipLink } from "../../components/SkipLink";
+import { useI18n } from "../../i18n/context";
 import type { TelegramWebApp } from "../../telegram";
 import { DirectionScreen } from "./DirectionScreen";
 import { FormScreen } from "./FormScreen";
@@ -27,6 +28,7 @@ export function PublishScreen({
   onOpenAccount,
   onBack,
 }: PublishScreenProps) {
+  const { t } = useI18n();
   return (
     <main id="main-content" className="app-shell" tabIndex={-1}>
       <SkipLink />
@@ -35,7 +37,7 @@ export function PublishScreen({
       <AppHeader
         backButton={
           screen === "form" && showBackButton
-            ? { label: "Назад к выбору роли", onClick: onBack }
+            ? { label: t("nav.backToRole"), onClick: onBack }
             : undefined
         }
         accountButton={{ onClick: onOpenAccount }}

@@ -1,5 +1,8 @@
 import { Heart, Home, Search } from "lucide-react";
 import type { DirectionHint } from "../../api";
+import { useI18n } from "../../i18n/context";
+import { BreakLines } from "../../i18n/Text";
+import { splitLines } from "../../i18n/translate";
 import { SCREEN_CONTENT_ID } from "../../screen";
 
 const batumiCardSrc = `${import.meta.env.BASE_URL}batumi-eu-square.jpeg`;
@@ -24,6 +27,7 @@ interface DirectionScreenProps {
 
 /** Screen 1: welcome, and the choice of the role: looking for a property or offering one. */
 export function DirectionScreen({ onChoose }: DirectionScreenProps) {
+  const { t } = useI18n();
   return (
     <section id={SCREEN_CONTENT_ID} tabIndex={-1} className="welcome-screen" aria-labelledby="welcome-hero-title">
       {/* Card Deck: Fan of multiple cards (top card slightly askew) */}
@@ -43,7 +47,7 @@ export function DirectionScreen({ onChoose }: DirectionScreenProps) {
 
           {/* Card 3: Top layer (already slightly askew with interactive heart) */}
           <div className="card-layer card-layer-top">
-            <CardPhoto alt="Недвижимость Батуми у моря" />
+            <CardPhoto alt={t("direction.photoAlt")} />
             <span
               className="card-floating-heart"
               aria-hidden="true"
@@ -56,13 +60,11 @@ export function DirectionScreen({ onChoose }: DirectionScreenProps) {
 
       {/* Typography */}
       <h1 id="welcome-hero-title" className="hero-title" tabIndex={-1}>
-        Найдите свою <br />
-        недвижимость
+        <BreakLines text={t("direction.title")} />
       </h1>
 
       <p className="hero-subtitle">
-        Уютные квартиры, стильные апартаменты,<br />
-        дома у моря и многое другое.
+        <BreakLines text={t("direction.subtitle")} />
       </p>
 
       {/* Actions: Roles */}
@@ -71,14 +73,15 @@ export function DirectionScreen({ onChoose }: DirectionScreenProps) {
           className="role-action-item"
           type="button"
           onClick={() => onChoose("demand")}
-          aria-label="Ищу недвижимость, перейти к созданию заявки"
+          aria-label={t("direction.demand.aria")}
         >
           <div className="role-circle-btn" aria-hidden="true">
             <Search className="app-icon app-icon--lg" strokeWidth={2} />
           </div>
           <span className="role-action-label">
-            <span>Ищу</span>
-            <span>недвижимость</span>
+            {splitLines(t("direction.demand.label")).map((line) => (
+              <span key={line}>{line}</span>
+            ))}
           </span>
         </button>
 
@@ -86,14 +89,15 @@ export function DirectionScreen({ onChoose }: DirectionScreenProps) {
           className="role-action-item"
           type="button"
           onClick={() => onChoose("offer")}
-          aria-label="Предлагаю недвижимость, перейти к публикации объекта"
+          aria-label={t("direction.offer.aria")}
         >
           <div className="role-circle-btn" aria-hidden="true">
             <Home className="app-icon app-icon--lg" strokeWidth={1.9} />
           </div>
           <span className="role-action-label">
-            <span>Предлагаю</span>
-            <span>недвижимость</span>
+            {splitLines(t("direction.offer.label")).map((line) => (
+              <span key={line}>{line}</span>
+            ))}
           </span>
         </button>
       </div>

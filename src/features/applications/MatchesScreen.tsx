@@ -3,6 +3,8 @@ import { useCallback, useMemo } from "react";
 import type { ApplicationSummary } from "../../api";
 import { AppHeader } from "../../components/AppHeader";
 import { SkipLink } from "../../components/SkipLink";
+import { useI18n } from "../../i18n/context";
+import type { Message } from "../../i18n/types";
 import { SCREEN_CONTENT_ID } from "../../screen";
 import { MatchCardView } from "./MatchCardView";
 import { getCardMatches, type CardMatch } from "./matches";
@@ -11,7 +13,7 @@ interface MatchesScreenProps {
   /** The application the matches belong to; undefined when it is no longer in the list. */
   app: ApplicationSummary | undefined;
   /** Message about a failed action on this screen (e.g. withdraw), if any. */
-  errorMessage: string | null;
+  errorMessage: Message | null;
   /** The application is active, so its requests can be withdrawn. */
   canWithdraw: boolean;
   /** Id of the request whose withdrawal is in progress, if any. */
@@ -29,7 +31,7 @@ interface MatchesScreenProps {
 
 /**
  * The matches found for one application, each as the card the bot sent about it, and each
- * with its own "Отписаться" (an application can hold several requests, "1+1 or 1+2"). The
+ * with its own "withdraw" button (an application can hold several requests, "1+1 or 1+2"). The
  * whole application is withdrawn from the list of applications.
  */
 export function MatchesScreen({
@@ -42,6 +44,7 @@ export function MatchesScreen({
   onOpenLink,
   onWithdrawLead,
 }: MatchesScreenProps) {
+  const { t, tm } = useI18n();
   const matches = useMemo(() => (app ? getCardMatches(app) : []), [app]);
 
   // One function for all cards, so a card is drawn again only when its own state changes.
@@ -61,7 +64,7 @@ export function MatchesScreen({
 
       <AppHeader
         backButton={
-          showBackButton ? { label: "Назад к моим заявкам", onClick: onBack } : undefined
+          showBackButton ? { label: t("nav.backToApplications"), onClick: onBack } : undefined
         }
         accountButton={{ onClick: onBack, active: true }}
       />
@@ -74,7 +77,7 @@ export function MatchesScreen({
       >
         <div className="my-apps-header-block">
           <h1 id="matches-heading" className="my-apps-title" tabIndex={-1}>
-            Совпадения
+            {t("matches.title")}
           </h1>
         </div>
 
@@ -82,7 +85,7 @@ export function MatchesScreen({
 
         {errorMessage && (
           <p className="account-error-text" role="alert">
-            {errorMessage}
+            {tm(errorMessage)}
           </p>
         )}
 
@@ -106,15 +109,15 @@ export function MatchesScreen({
               <Sparkles className="app-icon app-icon--lg" />
             </div>
             <h2 className="empty-applications-title">
-              {app ? "Пока нет совпадений" : "Заявка не найдена"}
+              {app ? t("matches.emptyTitle") : t("matches.notFoundTitle")}
             </h2>
             <p className="empty-applications-text">
               {app
-                ? "Как только появится подходящий вариант, мы пришлём его в Telegram."
-                : "Вернитесь к списку заявок и откройте её снова."}
+                ? t("matches.emptyText")
+                : t("matches.notFoundText")}
             </p>
             <button type="button" className="pill-cta-btn" onClick={onBack}>
-              К моим заявкам
+              {t("matches.toApplications")}
             </button>
           </div>
         )}

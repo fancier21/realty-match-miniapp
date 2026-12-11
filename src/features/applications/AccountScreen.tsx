@@ -3,6 +3,8 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { getApplicationsLoadErrorMessage, type ApiErrorKind, type ApplicationSummary } from "../../api";
 import { AppHeader } from "../../components/AppHeader";
 import { SkipLink } from "../../components/SkipLink";
+import { useI18n } from "../../i18n/context";
+import type { Message } from "../../i18n/types";
 import { SCREEN_CONTENT_ID } from "../../screen";
 import { ApplicationCard } from "./ApplicationCard";
 import { APPS_TABS, type AppsTab } from "./status";
@@ -27,7 +29,7 @@ interface AccountScreenProps {
   archivedApps: ApplicationSummary[];
   displayedApps: ApplicationSummary[];
   /** Message about a failed action on this screen (e.g. withdraw), if any. */
-  accountError: string | null;
+  accountError: Message | null;
   /** Id of the application whose withdrawal is in progress, if any. */
   withdrawingId: string | null;
   /** Draw an arrow back in the header: Telegram has no back button of its own here (a browser). */
@@ -43,7 +45,7 @@ interface AccountScreenProps {
   onNewApplication: () => void;
 }
 
-/** Screen 5: "Мои заявки", the person's applications in two tabs. */
+/** Screen 5: "My applications", the person's applications in two tabs. */
 export function AccountScreen({
   userName,
   appsState,
@@ -63,6 +65,7 @@ export function AccountScreen({
   onOpenMatches,
   onNewApplication,
 }: AccountScreenProps) {
+  const { t, tm } = useI18n();
   // Keyboard support for the tabs (WAI-ARIA tabs pattern, automatic activation).
   function handleTabKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     const current = APPS_TABS.indexOf(activeTab);
@@ -95,7 +98,7 @@ export function AccountScreen({
       {/* Top Header */}
       <AppHeader
         backButton={
-          showBackButton ? { label: "Назад к выбору роли", onClick: onBack } : undefined
+          showBackButton ? { label: t("nav.backToRole"), onClick: onBack } : undefined
         }
         accountButton={{ onClick: onBack, active: true, current: true }}
       />
@@ -109,7 +112,7 @@ export function AccountScreen({
             </div>
           )}
           <h1 id="my-apps-heading" className="my-apps-title" tabIndex={-1}>
-            Мои заявки
+            {t("common.myApplications")}
           </h1>
         </div>
 
@@ -117,7 +120,7 @@ export function AccountScreen({
         <div
           className="segmented-tab-row"
           role="tablist"
-          aria-label="Фильтр заявок"
+          aria-label={t("account.tabsLabel")}
           data-tab={activeTab}
           onKeyDown={handleTabKeyDown}
         >
@@ -133,7 +136,7 @@ export function AccountScreen({
             className={`segmented-tab-item ${activeTab === "active" ? "active" : ""}`}
             onClick={() => onTabChange("active")}
           >
-            <span>Активные</span>
+            <span>{t("account.tab.active")}</span>
             {activeApps.length > 0 && (
               <span className="segmented-tab-count">({activeApps.length})</span>
             )}
@@ -148,7 +151,7 @@ export function AccountScreen({
             className={`segmented-tab-item ${activeTab === "archive" ? "active" : ""}`}
             onClick={() => onTabChange("archive")}
           >
-            <span>Архив</span>
+            <span>{t("account.tab.archive")}</span>
             {archivedApps.length > 0 && (
               <span className="segmented-tab-count">({archivedApps.length})</span>
             )}
@@ -157,7 +160,7 @@ export function AccountScreen({
 
         {accountError && (
           <p className="account-error-text" role="alert">
-            {accountError}
+            {tm(accountError)}
           </p>
         )}
 
@@ -175,24 +178,24 @@ export function AccountScreen({
           <div key={appsState.status === "ready" ? activeTab : appsState.status} className="tab-content">
             {appsState.status === "loading" ? (
               <div className="empty-applications-card" role="status">
-                <p className="empty-applications-text">Загрузка ваших заявок...</p>
+                <p className="empty-applications-text">{t("account.loading")}</p>
               </div>
             ) : appsState.status === "error" ? (
               <div className="empty-applications-card" role="alert">
                 <div className="empty-applications-icon" aria-hidden="true">
                   <AlertCircle className="app-icon app-icon--lg" />
                 </div>
-                <h2 className="empty-applications-title">Не удалось загрузить заявки</h2>
+                <h2 className="empty-applications-title">{t("account.loadFailed")}</h2>
                 <p className="empty-applications-text">
-                  {getApplicationsLoadErrorMessage(appsState.kind, appsState.retryAfterSeconds)}
+                  {tm(getApplicationsLoadErrorMessage(appsState.kind, appsState.retryAfterSeconds))}
                 </p>
                 {appsState.kind && SESSION_ERROR_KINDS.has(appsState.kind) && canCloseApp ? (
                   <button type="button" className="pill-cta-btn" onClick={onCloseApp}>
-                    Закрыть <ArrowRight className="app-icon app-icon--sm btn-arrow" />
+                    {t("common.close")} <ArrowRight className="app-icon app-icon--sm btn-arrow" />
                   </button>
                 ) : (
                   <button type="button" className="pill-cta-btn" onClick={onReload}>
-                    Повторить <ArrowRight className="app-icon app-icon--sm btn-arrow" />
+                    {t("common.retry")} <ArrowRight className="app-icon app-icon--sm btn-arrow" />
                   </button>
                 )}
               </div>
@@ -214,12 +217,12 @@ export function AccountScreen({
                   <Search className="app-icon app-icon--lg" />
                 </div>
                 <h2 className="empty-applications-title">
-                  {activeTab === "active" ? "Нет активных заявок" : "Архив пуст"}
+                  {activeTab === "active" ? t("account.empty.activeTitle") : t("account.empty.archiveTitle")}
                 </h2>
                 <p className="empty-applications-text">
                   {activeTab === "active"
-                    ? "У вас пока нет активных заявок. Вы можете создать новую прямо сейчас."
-                    : "У вас пока нет архивных заявок."}
+                    ? t("account.empty.activeText")
+                    : t("account.empty.archiveText")}
                 </p>
                 {activeTab === "active" && (
                   <button
@@ -227,7 +230,7 @@ export function AccountScreen({
                     className="pill-cta-btn"
                     onClick={onNewApplication}
                   >
-                    Подать заявку <ArrowRight className="app-icon app-icon--sm btn-arrow" />
+                    {t("account.newApplication")} <ArrowRight className="app-icon app-icon--sm btn-arrow" />
                   </button>
                 )}
               </div>

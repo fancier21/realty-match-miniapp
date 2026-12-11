@@ -18,29 +18,35 @@ import {
   openTelegramLink,
   requestTelegramWriteAccess,
 } from "../src/telegram.ts";
+import { tm } from "./i18n_helpers.ts";
+
+// What the person reads (in Russian) for an error, as the screens draw it.
+const userError = (error: unknown) => tm(getUserFacingApiError(error));
+const loadError = (...args: Parameters<typeof getApplicationsLoadErrorMessage>) =>
+  tm(getApplicationsLoadErrorMessage(...args));
 
 test("getUserFacingApiError formats all ApiError kinds properly", () => {
-  assert.match(getUserFacingApiError(new ApiError("rate_limited")), /Слишком много попыток/);
-  assert.match(getUserFacingApiError(new ApiError("timeout")), /Сервер отвечает слишком долго/);
-  assert.match(getUserFacingApiError(new ApiError("network_error")), /Не удалось связаться с сервером/);
-  assert.match(getUserFacingApiError(new ApiError("not_a_realty_request")), /Не удалось распознать заявку/);
-  assert.match(getUserFacingApiError(new ApiError("text_too_short")), /минимум 10 символов/);
-  assert.match(getUserFacingApiError(new ApiError("text_too_long")), /до 4000 символов/);
-  assert.match(getUserFacingApiError(new ApiError("text_required")), /Пожалуйста, опишите вашу заявку/);
-  assert.match(getUserFacingApiError(new ApiError("links_not_allowed")), /Ссылки в заявке нельзя/);
-  assert.match(getUserFacingApiError(new ApiError("too_many_leads")), /слишком много запросов/);
-  assert.match(getUserFacingApiError(new ApiError("active_limit_reached")), /максимальное число активных заявок/);
-  assert.match(getUserFacingApiError(new ApiError("daily_limit_exceeded")), /суточный лимит/);
-  assert.match(getUserFacingApiError(new ApiError("duplicate_submission")), /уже опубликована/);
-  assert.match(getUserFacingApiError(new ApiError("idempotency_conflict")), /другим текстом/);
-  assert.match(getUserFacingApiError(new ApiError("expired_session")), /Сессия Telegram устарела/);
-  assert.match(getUserFacingApiError(new ApiError("invalid_session")), /Ошибка авторизации Telegram/);
-  assert.match(getUserFacingApiError(new ApiError("invalid_start_param")), /Неверный сценарий запуска/);
-  assert.match(getUserFacingApiError(new ApiError("request_too_large")), /превышает допустимый предел/);
-  assert.match(getUserFacingApiError(new ApiError("processing_failed")), /Не удалось обработать заявку/);
-  assert.match(getUserFacingApiError(new ApiError("subscription_required")), /подписаться на наш официальный канал/);
-  assert.match(getUserFacingApiError(new ApiError("service_unavailable")), /Сервер временно не может связаться/);
-  assert.match(getUserFacingApiError(new Error("generic error")), /Не удалось отправить заявку/);
+  assert.match(userError(new ApiError("rate_limited")), /Слишком много попыток/);
+  assert.match(userError(new ApiError("timeout")), /Сервер отвечает слишком долго/);
+  assert.match(userError(new ApiError("network_error")), /Не удалось связаться с сервером/);
+  assert.match(userError(new ApiError("not_a_realty_request")), /Не удалось распознать заявку/);
+  assert.match(userError(new ApiError("text_too_short")), /минимум 10 символов/);
+  assert.match(userError(new ApiError("text_too_long")), /до 4000 символов/);
+  assert.match(userError(new ApiError("text_required")), /Пожалуйста, опишите вашу заявку/);
+  assert.match(userError(new ApiError("links_not_allowed")), /Ссылки в заявке нельзя/);
+  assert.match(userError(new ApiError("too_many_leads")), /слишком много запросов/);
+  assert.match(userError(new ApiError("active_limit_reached")), /максимальное число активных заявок/);
+  assert.match(userError(new ApiError("daily_limit_exceeded")), /суточный лимит/);
+  assert.match(userError(new ApiError("duplicate_submission")), /уже опубликована/);
+  assert.match(userError(new ApiError("idempotency_conflict")), /другим текстом/);
+  assert.match(userError(new ApiError("expired_session")), /Сессия Telegram устарела/);
+  assert.match(userError(new ApiError("invalid_session")), /Ошибка авторизации Telegram/);
+  assert.match(userError(new ApiError("invalid_start_param")), /Неверный сценарий запуска/);
+  assert.match(userError(new ApiError("request_too_large")), /превышает допустимый предел/);
+  assert.match(userError(new ApiError("processing_failed")), /Не удалось обработать заявку/);
+  assert.match(userError(new ApiError("subscription_required")), /подписаться на наш официальный канал/);
+  assert.match(userError(new ApiError("service_unavailable")), /Сервер временно не может связаться/);
+  assert.match(userError(new Error("generic error")), /Не удалось отправить заявку/);
 });
 
 test("createIdempotencyKey generates unique, non-empty identifiers", () => {
@@ -818,7 +824,7 @@ test("a 429 on withdrawing one request carries Retry-After into the message", as
       await assert.rejects(withdrawApplicationLead("valid_init_data", "sub-1", "1"), (err: any) => {
         assert.equal(err.kind, "rate_limited");
         assert.equal(err.retryAfterSeconds, 12);
-        assert.match(getUserFacingApiError(err), /Повторите через 12 с\./);
+        assert.match(userError(err), /Повторите через 12 с\./);
         return true;
       });
     },
@@ -826,15 +832,15 @@ test("a 429 on withdrawing one request carries Retry-After into the message", as
 });
 
 test("getApplicationsLoadErrorMessage picks a message by cause", () => {
-  assert.match(getApplicationsLoadErrorMessage("rate_limited"), /Слишком много попыток/);
-  assert.match(getApplicationsLoadErrorMessage("expired_session"), /Сессия Telegram устарела/);
-  assert.match(getApplicationsLoadErrorMessage("invalid_session"), /Ошибка авторизации Telegram/);
-  assert.match(getApplicationsLoadErrorMessage("network_error"), /Не удалось связаться с сервером/);
-  assert.match(getApplicationsLoadErrorMessage("timeout"), /Сервер отвечает слишком долго/);
-  assert.match(getApplicationsLoadErrorMessage("processing_failed"), /Не удалось получить список заявок/);
-  assert.match(getApplicationsLoadErrorMessage(undefined), /Не удалось получить список заявок/);
-  assert.match(getUserFacingApiError(new ApiError("not_found")), /Заявка не найдена/);
-  assert.match(getUserFacingApiError(new ApiError("processing_failed")), /ещё раз немного позже/);
+  assert.match(loadError("rate_limited"), /Слишком много попыток/);
+  assert.match(loadError("expired_session"), /Сессия Telegram устарела/);
+  assert.match(loadError("invalid_session"), /Ошибка авторизации Telegram/);
+  assert.match(loadError("network_error"), /Не удалось связаться с сервером/);
+  assert.match(loadError("timeout"), /Сервер отвечает слишком долго/);
+  assert.match(loadError("processing_failed"), /Не удалось получить список заявок/);
+  assert.match(loadError(undefined), /Не удалось получить список заявок/);
+  assert.match(userError(new ApiError("not_found")), /Заявка не найдена/);
+  assert.match(userError(new ApiError("processing_failed")), /ещё раз немного позже/);
 });
 
 test("a 429 carries Retry-After into the error and into the message", async () => {
@@ -861,7 +867,7 @@ test("a 429 carries Retry-After into the error and into the message", async () =
         (err: any) => {
           assert.equal(err.kind, "rate_limited");
           assert.equal(err.retryAfterSeconds, 7);
-          assert.match(getUserFacingApiError(err), /Повторите через 7 с\./);
+          assert.match(userError(err), /Повторите через 7 с\./);
           return true;
         },
       );
@@ -869,7 +875,7 @@ test("a 429 carries Retry-After into the error and into the message", async () =
       await assert.rejects(withdrawApplication("valid_init_data", "sub-1"), (err: any) => {
         assert.equal(err.kind, "rate_limited");
         assert.equal(err.retryAfterSeconds, 7);
-        assert.match(getUserFacingApiError(err), /Повторите через 7 с\./);
+        assert.match(userError(err), /Повторите через 7 с\./);
         return true;
       });
 
@@ -877,7 +883,7 @@ test("a 429 carries Retry-After into the error and into the message", async () =
       assert.equal(res.error, "rate_limited");
       assert.equal(res.retryAfterSeconds, 7);
       assert.match(
-        getApplicationsLoadErrorMessage(res.error, res.retryAfterSeconds),
+        loadError(res.error, res.retryAfterSeconds),
         /Повторите через 7 с\./,
       );
     },
@@ -906,7 +912,7 @@ test("Retry-After is shown in minutes for long waits and ignored when unusable",
         const res = await fetchMyApplications("valid_init_data");
         assert.equal(res.retryAfterSeconds, testCase.seconds, String(testCase.header));
         assert.match(
-          getApplicationsLoadErrorMessage(res.error, res.retryAfterSeconds),
+          loadError(res.error, res.retryAfterSeconds),
           testCase.text,
           String(testCase.header),
         );

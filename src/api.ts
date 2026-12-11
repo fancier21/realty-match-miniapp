@@ -1,3 +1,5 @@
+import type { Message } from "./i18n/types";
+
 export type DirectionHint = "demand" | "offer";
 
 export interface PublishRequest {
@@ -91,10 +93,6 @@ function parseRetryAfterSeconds(response: Response): number | undefined {
   }
   const seconds = Number(raw);
   return seconds >= 1 ? Math.min(seconds, MAX_RETRY_AFTER_SECONDS) : undefined;
-}
-
-function formatWait(seconds: number): string {
-  return seconds < 60 ? `${seconds} с` : `${Math.ceil(seconds / 60)} мин`;
 }
 
 async function readJsonRecord(response: Response): Promise<Record<string, unknown> | null> {
@@ -298,66 +296,76 @@ export async function submitPublishRequest(
   }
 }
 
-export function getUserFacingApiError(error: unknown): string {
+/**
+ * What went wrong, as the text the person is to read: a key and its parameters, put into words by
+ * the screen in the language it is in when it draws it (so a change of language changes it too).
+ */
+export function getUserFacingApiError(error: unknown): Message {
   if (error instanceof ApiError) {
     switch (error.kind) {
       case "rate_limited":
-        return error.retryAfterSeconds
-          ? `Слишком много попыток. Повторите через ${formatWait(error.retryAfterSeconds)}.`
-          : "Слишком много попыток. Подождите немного и попробуйте снова.";
+        if (!error.retryAfterSeconds) {
+          return { key: "error.rateLimited" };
+        }
+        return error.retryAfterSeconds < 60
+          ? { key: "error.rateLimitedSeconds", params: { n: error.retryAfterSeconds } }
+          : {
+              key: "error.rateLimitedMinutes",
+              params: { n: Math.ceil(error.retryAfterSeconds / 60) },
+            };
       case "subscription_required":
-        return "Для публикации заявки необходимо подписаться на наш официальный канал.";
+        return { key: "error.subscriptionRequired" };
       case "service_unavailable":
-        return "Сервер временно не может связаться с Telegram. Попробуйте ещё раз через минуту.";
+        return { key: "error.serviceUnavailable" };
       case "timeout":
-        return "Сервер отвечает слишком долго. Попробуйте ещё раз.";
+        return { key: "error.timeout" };
       case "network_error":
-        return "Не удалось связаться с сервером. Проверьте соединение и попробуйте ещё раз.";
+        return { key: "error.network" };
       case "not_a_realty_request":
-        return "Не удалось распознать заявку на недвижимость. Попробуйте подробнее описать объект или критерии поиска.";
+        return { key: "error.notRealty" };
       case "text_too_short":
-        return "Опишите заявку подробнее (минимум 10 символов).";
+        return { key: "error.textTooShort" };
       case "text_too_long":
-        return "Заявка превышает максимальную длину (до 4000 символов).";
+        return { key: "error.textTooLong" };
       case "text_required":
-        return "Пожалуйста, опишите вашу заявку.";
+        return { key: "error.textRequired" };
       case "links_not_allowed":
-        return "Ссылки в заявке нельзя. Уберите их и укажите контакт в виде @username.";
+        return { key: "error.linksNotAllowed" };
       case "too_many_leads":
-        return "В одном тексте слишком много запросов. Оставьте самое главное или разделите на несколько заявок.";
+        return { key: "error.tooManyLeads" };
       case "active_limit_reached":
-        return "У вас уже максимальное число активных заявок. Снимите одну из них в «Мои заявки» или дождитесь окончания срока.";
+        return { key: "error.activeLimit" };
       case "daily_limit_exceeded":
-        return "Достигнут суточный лимит заявок. Попробуйте завтра.";
+        return { key: "error.dailyLimit" };
       case "duplicate_submission":
-        return "Такая заявка у вас уже опубликована. Измените текст или снимите прежнюю заявку.";
+        return { key: "error.duplicate" };
       case "idempotency_conflict":
-        return "Эта заявка уже была отправлена с другим текстом. Нажмите «Изменить заявку».";
+        return { key: "error.idempotencyConflict" };
       case "expired_session":
-        return "Сессия Telegram устарела. Пожалуйста, закройте и откройте приложение снова.";
+        return { key: "error.expiredSession" };
       case "invalid_session":
-        return "Ошибка авторизации Telegram. Откройте приложение через официальный бот.";
+        return { key: "error.invalidSession" };
       case "invalid_start_param":
-        return "Неверный сценарий запуска. Откройте приложение через кнопку «Подать заявку».";
+        return { key: "error.invalidStartParam" };
       case "request_too_large":
-        return "Размер запроса превышает допустимый предел.";
+        return { key: "error.requestTooLarge" };
       case "not_found":
-        return "Заявка не найдена. Обновите список заявок.";
+        return { key: "error.notFound" };
       case "processing_failed":
-        return "Не удалось обработать заявку. Попробуйте ещё раз немного позже. Если не получится, измените текст заявки.";
+        return { key: "error.processingFailed" };
       default:
-        return "Не удалось отправить заявку. Попробуйте ещё раз.";
+        return { key: "error.sendFailed" };
     }
   }
 
-  return "Не удалось отправить заявку. Попробуйте ещё раз.";
+  return { key: "error.sendFailed" };
 }
 
 /** Why the list of applications could not be loaded, in words the user can act on. */
 export function getApplicationsLoadErrorMessage(
   kind?: ApiErrorKind,
   retryAfterSeconds?: number,
-): string {
+): Message {
   switch (kind) {
     case "rate_limited":
     case "expired_session":
@@ -370,7 +378,7 @@ export function getApplicationsLoadErrorMessage(
         new ApiError(kind, undefined, undefined, undefined, retryAfterSeconds),
       );
     default:
-      return "Не удалось получить список заявок. Попробуйте ещё раз немного позже.";
+      return { key: "error.loadApplications" };
   }
 }
 

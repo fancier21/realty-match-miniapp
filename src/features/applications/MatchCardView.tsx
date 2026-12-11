@@ -1,7 +1,7 @@
 import { Ban, ExternalLink, MessageCircle, Sparkles, Target } from "lucide-react";
 import { memo, useEffect, useRef } from "react";
+import { useI18n } from "../../i18n/context";
 import {
-  MATCH_CARD_TEXT,
   cardDetailRows,
   contactLabel,
   contactUrl,
@@ -39,8 +39,9 @@ export const MatchCardView = memo(function MatchCardView({
   onOpenLink,
   onWithdraw,
 }: MatchCardViewProps) {
+  const { t } = useI18n();
   const { card } = match;
-  const rows = cardDetailRows(card);
+  const rows = cardDetailRows(card, t);
   const contact = contactUrl(card);
   const post = sourcePostUrl(card);
   // When the match was found: two short lines in the corner, so they take little width.
@@ -62,11 +63,11 @@ export const MatchCardView = memo(function MatchCardView({
     <div role="listitem">
       <article
         className="match-card"
-        aria-label={whenLabel ? `Совпадение от ${whenLabel}` : "Совпадение"}
+        aria-label={whenLabel ? t("match.ariaLabel", { when: whenLabel }) : t("match.ariaLabelPlain")}
       >
         <header className="match-card-header">
           <Target className="app-icon app-icon--sm" aria-hidden="true" />
-          <h2 className="match-card-title">{MATCH_CARD_TEXT.title}</h2>
+          <h2 className="match-card-title">{t("match.title")}</h2>
           {when && (
             <time className="match-card-when" dateTime={match.createdAt}>
               <span>{when.date}</span>
@@ -77,13 +78,13 @@ export const MatchCardView = memo(function MatchCardView({
         </header>
 
         <p className="match-card-request">
-          <span className="match-card-label">{MATCH_CARD_TEXT.yourRequest}:</span> {card.your_request}
+          <span className="match-card-label">{t("match.yourRequest")}:</span> {card.your_request}
         </p>
 
         <div>
           <h3 className="match-card-subtitle">
             <Sparkles className="app-icon app-icon--xs" aria-hidden="true" />
-            <span>{MATCH_CARD_TEXT.variant}</span>
+            <span>{t("match.variant")}</span>
           </h3>
           <dl className="match-card-rows">
             {rows.map((row) => (
@@ -102,22 +103,22 @@ export const MatchCardView = memo(function MatchCardView({
                 type="button"
                 className="pill-cta-btn"
                 onClick={() => onOpenLink(contact)}
-                aria-label={`${MATCH_CARD_TEXT.contactButton} с ${contactLabel(card) ?? "автором"}`}
+                aria-label={t("match.contactAria", { who: contactLabel(card) ?? t("match.author") })}
               >
                 <MessageCircle className="app-icon app-icon--sm" aria-hidden="true" />
-                {MATCH_CARD_TEXT.contactButton}
+                {t("match.contact")}
               </button>
             )}
             {post && (
               <button type="button" className="match-card-link" onClick={() => onOpenLink(post)}>
-                {MATCH_CARD_TEXT.openPost}
+                {t("match.openPost")}
                 <ExternalLink className="app-icon app-icon--xs" aria-hidden="true" />
               </button>
             )}
             {match.leadWithdrawn ? (
               <p className="match-card-withdrawn" tabIndex={-1} ref={noteRef}>
                 <Ban className="app-icon app-icon--xs" aria-hidden="true" />
-                {MATCH_CARD_TEXT.withdrawnNote}
+                {t("match.withdrawn")}
               </p>
             ) : (
               canWithdraw && (
@@ -128,13 +129,13 @@ export const MatchCardView = memo(function MatchCardView({
                   onClick={() => onWithdraw(match)}
                   aria-label={
                     isWithdrawing
-                      ? "Снимаем заявку с поиска…"
-                      : `${MATCH_CARD_TEXT.withdrawButton}: ${card.your_request}`
+                      ? t("match.withdrawingAria")
+                      : `${t("match.withdraw")}: ${card.your_request}`
                   }
                 >
                   <Ban className="app-icon app-icon--xs" aria-hidden="true" />
                   <span>
-                    {isWithdrawing ? MATCH_CARD_TEXT.withdrawing : MATCH_CARD_TEXT.withdrawButton}
+                    {isWithdrawing ? t("match.withdrawing") : t("match.withdraw")}
                   </span>
                 </button>
               )

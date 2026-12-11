@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { t } from "./i18n_helpers.ts";
 import { APPS_TABS, STATUS_META, getEffectiveStatus } from "../src/features/applications/status.ts";
 import type { ApplicationLead, ApplicationSummary } from "../src/api.ts";
 
@@ -37,7 +38,7 @@ test("the two tabs are active and archive", () => {
 
 test("every status has one label, one tab and a withdraw rule", () => {
   assert.deepEqual(
-    Object.entries(STATUS_META).map(([status, meta]) => [status, meta.label, meta.tab, meta.canWithdraw]),
+    Object.entries(STATUS_META).map(([status, meta]) => [status, t(meta.labelKey), meta.tab, meta.canWithdraw]),
     [
       ["active", "Активна", "active", true],
       ["withdrawn", "Отозвана", "archive", false],
