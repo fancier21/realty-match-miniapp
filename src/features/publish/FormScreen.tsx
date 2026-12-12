@@ -7,7 +7,7 @@ import { SCREEN_CONTENT_ID } from "../../screen";
 import { getInitData, openTelegramLink, type TelegramWebApp } from "../../telegram";
 import { SubscriptionBanner } from "./SubscriptionBanner";
 import { useKeyboardInset } from "./useKeyboardInset";
-import { MAX_TEXT_LENGTH, countTags, countUnicodeCharacters } from "./validation";
+import { MAX_TAGS, MAX_TEXT_LENGTH, countTags, countUnicodeCharacters } from "./validation";
 
 interface FormScreenProps {
   webApp: TelegramWebApp | null;
@@ -171,9 +171,9 @@ export function FormScreen({
                 </span>
               </span>
               <span id="text-tags">
-                <span aria-hidden="true">{tagCount} / 100</span>
+                <span aria-hidden="true">{tagCount} / {MAX_TAGS}</span>
                 <span className="visually-hidden">
-                  {t("form.tagCountA11y", { count: tagCount, max: 100 })}
+                  {t("form.tagCountA11y", { count: tagCount, max: MAX_TAGS })}
                 </span>
               </span>
             </div>
