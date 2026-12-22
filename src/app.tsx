@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { reportContactTap, reportMiniAppVisit, type ContactTap } from "./api";
 import { AccountScreen } from "./features/applications/AccountScreen";
 import { MatchesScreen } from "./features/applications/MatchesScreen";
 import { STATUS_META, getEffectiveStatus } from "./features/applications/status";
@@ -59,10 +60,25 @@ function App({ webApp: initialWebApp }: AppProps) {
     [clearAppsError],
   );
 
-  // Links on the matches screen (a contact, the original post) are Telegram links.
+  // Once per launch: tell the backend the app was opened. People who only look around never
+  // call it otherwise, and it is how a link's source tag (start parameter) gets counted.
+  const visitReportedRef = useRef(false);
+  useEffect(() => {
+    if (!initData || visitReportedRef.current) {
+      return;
+    }
+    visitReportedRef.current = true;
+    void reportMiniAppVisit(initData);
+  }, [initData]);
+
+  // Links on the matches screen (a contact, the original post) are Telegram links. The tap is
+  // reported first and is not waited for: the link may take the person out of the Mini App.
   const openLinkInTelegram = useCallback(
-    (url: string) => openTelegramLink(activeWebApp, url),
-    [activeWebApp],
+    (url: string, tap: ContactTap) => {
+      void reportContactTap(initData, tap);
+      openTelegramLink(activeWebApp, url);
+    },
+    [activeWebApp, initData],
   );
 
   // Move focus to the new screen's heading, so screen-reader and keyboard users land

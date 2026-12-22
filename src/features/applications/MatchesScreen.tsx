@@ -1,6 +1,6 @@
 import { Sparkles } from "lucide-react";
 import { useCallback, useMemo } from "react";
-import type { ApplicationSummary } from "../../api";
+import type { ApplicationSummary, ContactTap } from "../../api";
 import { AppHeader } from "../../components/AppHeader";
 import { SkipLink } from "../../components/SkipLink";
 import { useI18n } from "../../i18n/context";
@@ -24,7 +24,7 @@ interface MatchesScreenProps {
    */
   showBackButton: boolean;
   onBack: () => void;
-  onOpenLink: (url: string) => void;
+  onOpenLink: (url: string, tap: ContactTap) => void;
   /** Withdraws the request one card belongs to; the others of the application keep searching. */
   onWithdrawLead: (submissionId: string, match: CardMatch) => void;
 }

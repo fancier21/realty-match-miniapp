@@ -6,6 +6,8 @@ import {
   fetchMyApplications,
   getApplicationsLoadErrorMessage,
   getUserFacingApiError,
+  reportContactTap,
+  reportMiniAppVisit,
   requiresNewIdempotencyKey,
   submitPublishRequest,
   withdrawApplication,
@@ -919,4 +921,93 @@ test("Retry-After is shown in minutes for long waits and ignored when unusable",
       },
     );
   }
+});
+
+test("reportMiniAppVisit posts to the visit endpoint with X-Init-Data and no body", async () => {
+  let capturedUrl = "";
+  let capturedInit: any = null;
+  await withMockedFetch(
+    async (url, init) => {
+      capturedUrl = String(url);
+      capturedInit = init;
+      return jsonResponse(200, { success: true });
+    },
+    async () => {
+      assert.equal(await reportMiniAppVisit("valid_init_data"), true);
+    },
+  );
+
+  assert.match(capturedUrl, /\/api\/miniapp\/visit$/);
+  assert.equal(capturedInit.method, "POST");
+  assert.equal(capturedInit.headers["X-Init-Data"], "valid_init_data");
+  assert.equal(capturedInit.body, undefined);
+  assert.equal(capturedInit.credentials, "omit");
+  // The Mini App may close right after a tap; the request has to outlive the page.
+  assert.equal(capturedInit.keepalive, true);
+});
+
+test("reportContactTap posts the match id and the kind of the button", async () => {
+  const urls: string[] = [];
+  await withMockedFetch(
+    async (url) => {
+      urls.push(String(url));
+      return jsonResponse(200, { success: true });
+    },
+    async () => {
+      assert.equal(await reportContactTap("valid_init_data", { matchId: "17", kind: "contact" }), true);
+      assert.equal(await reportContactTap("valid_init_data", { matchId: "17", kind: "post" }), true);
+    },
+  );
+
+  assert.equal(urls.length, 2);
+  assert.match(urls[0], /\/api\/miniapp\/matches\/17\/taps\/contact$/);
+  assert.match(urls[1], /\/api\/miniapp\/matches\/17\/taps\/post$/);
+});
+
+test("usage events are not sent without initData, and not for a card that is not a match", async () => {
+  let calls = 0;
+  await withMockedFetch(
+    async () => {
+      calls += 1;
+      return jsonResponse(200, { success: true });
+    },
+    async () => {
+      assert.equal(await reportMiniAppVisit(""), false);
+      assert.equal(await reportMiniAppVisit("   "), false);
+      assert.equal(await reportContactTap("", { matchId: "17", kind: "contact" }), false);
+      for (const matchId of ["demo-1", "", "17/../1", "1.5", "-1", "9".repeat(19)]) {
+        assert.equal(
+          await reportContactTap("valid_init_data", { matchId, kind: "contact" }),
+          false,
+          matchId,
+        );
+      }
+    },
+  );
+
+  assert.equal(calls, 0);
+});
+
+test("usage events never throw: a refusal or a network failure is just false", async () => {
+  await withMockedFetch(
+    async () => jsonResponse(404, { success: false, code: "NOT_FOUND" }),
+    async () => {
+      assert.equal(await reportContactTap("valid_init_data", { matchId: "17", kind: "contact" }), false);
+    },
+  );
+  await withMockedFetch(
+    async () => jsonResponse(429, { success: false, code: "RATE_LIMITED" }),
+    async () => {
+      assert.equal(await reportMiniAppVisit("valid_init_data"), false);
+    },
+  );
+  await withMockedFetch(
+    async () => {
+      throw new TypeError("Failed to fetch");
+    },
+    async () => {
+      assert.equal(await reportMiniAppVisit("valid_init_data"), false);
+      assert.equal(await reportContactTap("valid_init_data", { matchId: "17", kind: "post" }), false);
+    },
+  );
 });

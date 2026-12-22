@@ -1,5 +1,6 @@
 import { Ban, ExternalLink, MessageCircle, Sparkles, Target } from "lucide-react";
 import { memo, useEffect, useRef } from "react";
+import type { ContactTap } from "../../api";
 import { useI18n } from "../../i18n/context";
 import {
   cardDetailRows,
@@ -19,7 +20,8 @@ interface MatchCardViewProps {
   isWithdrawing: boolean;
   /** Another withdrawal is in progress: this button waits for it. */
   isLocked: boolean;
-  onOpenLink: (url: string) => void;
+  /** Opens a link of the card; `tap` says which button it was, for the funnel. */
+  onOpenLink: (url: string, tap: ContactTap) => void;
   onWithdraw: (match: CardMatch) => void;
 }
 
@@ -102,7 +104,7 @@ export const MatchCardView = memo(function MatchCardView({
               <button
                 type="button"
                 className="pill-cta-btn"
-                onClick={() => onOpenLink(contact)}
+                onClick={() => onOpenLink(contact, { matchId: match.matchId, kind: "contact" })}
                 aria-label={t("match.contactAria", { who: contactLabel(card) ?? t("match.author") })}
               >
                 <MessageCircle className="app-icon app-icon--sm" aria-hidden="true" />
@@ -110,7 +112,11 @@ export const MatchCardView = memo(function MatchCardView({
               </button>
             )}
             {post && (
-              <button type="button" className="match-card-link" onClick={() => onOpenLink(post)}>
+              <button
+                type="button"
+                className="match-card-link"
+                onClick={() => onOpenLink(post, { matchId: match.matchId, kind: "post" })}
+              >
                 {t("match.openPost")}
                 <ExternalLink className="app-icon app-icon--xs" aria-hidden="true" />
               </button>

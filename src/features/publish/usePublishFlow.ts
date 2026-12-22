@@ -9,6 +9,7 @@ import {
 } from "../../api";
 import type { Message } from "../../i18n/types";
 import type { Screen } from "../../screen";
+import { effectiveStartParam, isAllowedStartParam } from "../../startParam";
 import {
   createIdempotencyKey,
   getInitData,
@@ -156,9 +157,10 @@ export function usePublishFlow({ webApp: activeWebApp, screen, setScreen }: UseP
 
     // Telegram omits start_param when the Main Mini App is opened from the
     // bot profile/menu. The backend verifies initData and accepts that signed
-    // launch path, while still rejecting an explicitly unexpected parameter.
-    const effectiveStartParam = startParam ?? "publish";
-    if (effectiveStartParam !== "publish") {
+    // launch path, and a link with a source tag (src_...); it still rejects any
+    // other explicitly unexpected parameter, and so does this check.
+    const launchParam = effectiveStartParam(startParam);
+    if (!isAllowedStartParam(launchParam)) {
       if (recheck === "auto") {
         return;
       }
@@ -205,7 +207,7 @@ export function usePublishFlow({ webApp: activeWebApp, screen, setScreen }: UseP
           init_data: currentInitData,
           direction_hint: direction,
           text,
-          start_param: effectiveStartParam,
+          start_param: launchParam,
         },
         requestKey,
       );

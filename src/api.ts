@@ -626,3 +626,70 @@ export async function checkSubscription(
     clearTimeout(timeoutId);
   }
 }
+
+/** Which button of a match card was pressed: "write to the author" or "open the post". */
+export type ContactTapKind = "contact" | "post";
+
+export interface ContactTap {
+  /** The match the card shows (`CardMatch.matchId`). */
+  matchId: string;
+  kind: ContactTapKind;
+}
+
+/**
+ * A match id the backend can know: digits. Demo cards and anything else are not reported, as the
+ * backend would only answer "not found".
+ */
+const REPORTABLE_MATCH_ID = /^[0-9]{1,18}$/;
+
+/**
+ * Tells the backend that this person opened the Mini App. The backend takes the link they came
+ * through (the signed start parameter, e.g. a source tag) from initData itself and credits the
+ * person to it the first time; later calls only note that they came back.
+ *
+ * Nothing waits for it and the person gets nothing out of it, so it never throws and a failure
+ * is not shown: resolves to whether the backend took it.
+ */
+export function reportMiniAppVisit(initData: string): Promise<boolean> {
+  return postUsageEvent(initData, "/api/miniapp/visit");
+}
+
+/**
+ * Tells the backend that this person pressed a contact or post button on a match card, the last
+ * step of the funnel. Same rules as {@link reportMiniAppVisit}: never throws, not shown.
+ */
+export function reportContactTap(initData: string, tap: ContactTap): Promise<boolean> {
+  if (!REPORTABLE_MATCH_ID.test(tap.matchId)) {
+    return Promise.resolve(false);
+  }
+  return postUsageEvent(initData, `/api/miniapp/matches/${tap.matchId}/taps/${tap.kind}`);
+}
+
+async function postUsageEvent(initData: string, path: string): Promise<boolean> {
+  if (!initData || initData.trim().length === 0) {
+    return false;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "X-Init-Data": initData,
+      },
+      credentials: "omit",
+      // A tap on a contact may take the person out of the Mini App at once (a chat opens in
+      // Telegram); keepalive lets the request finish anyway.
+      keepalive: true,
+      signal: controller.signal,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
